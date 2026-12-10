@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suited Ace · huge flop potential</title>
+<meta name="description" content="Suited Ace: useful things that are fun to play with and have huge flop potential. Free apps, card games and small-business AI help, dealt in New York.">
+<meta property="og:title" content="Suited Ace">
+<meta property="og:description" content="It's not the nuts... yet. Making useful things that are fun to play with and have huge flop potential.">
+<meta property="og:image" content="https://suitedace.com/img/og.png">
+<meta property="og:url" content="https://suitedace.com/">
+<meta name="theme-color" content="#080707">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='%23080707' stroke='%23ff2b3d' stroke-width='4'/%3E%3Cpath d='M32 14c6 9 16 13 16 22a8 8 0 0 1-14 5l2 9h-8l2-9a8 8 0 0 1-14-5c0-9 10-13 16-22z' fill='%23ff2b3d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: grown-up card room, a wink at the edges
+   IDEA: a late-night card room where the house deals software
+   PICTURE: smoky hero, floating suited ace you can redeal, neon spade sign
+   COLOUR and TYPE: matte black, crimson glow, muted gold; Cormorant Garamond + Inter
+   LAYOUT: nav, hero, red light line, app cards, consulting band, footer */
+:root{
+  --bg:#080707; --line:#ffffff14;
+  --ink:#efe8e4; --mute:#9d9393; --red:#ff2b3d; --gold:#c9a45c;
+  --serif:"Cormorant Garamond",Garamond,"Iowan Old Style",Georgia,serif;
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip}
+a{color:var(--gold);text-decoration:none}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,18px)}
+
+nav{position:absolute;top:0;left:0;right:0;z-index:5}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-top:22px;padding-bottom:22px}
+.logo{display:flex;align-items:center;gap:14px;color:var(--ink)}
+.mark{width:38px;height:38px;border-radius:10px;border:2px solid var(--red);display:grid;place-items:center;
+  box-shadow:0 0 10px #ff2b3d99,inset 0 0 8px #ff2b3d66;animation:buzz 7s infinite}
+.mark svg{width:20px;height:20px;fill:var(--red);filter:drop-shadow(0 0 4px #ff2b3d)}
+@keyframes buzz{0%,92%,100%{opacity:1}93%{opacity:.55}94%{opacity:1}96%{opacity:.7}97%{opacity:1}}
+.wordmark{display:flex;flex-direction:column;line-height:1}
+.wordmark b{font:600 21px var(--serif);letter-spacing:.32em;text-transform:uppercase}
+.wordmark small{font:500 9.5px var(--sans);letter-spacing:.38em;text-transform:uppercase;color:var(--red);margin-top:6px}
+.links{display:flex;gap:30px;align-items:center}
+.links a{color:#cfc6c3;font-size:13.5px;font-weight:500}
+.links a:hover{color:#fff}
+.links .out{border:1px solid #ffffff40;padding:8px 16px;border-radius:999px}
+.links .out:hover{border-color:var(--red);box-shadow:0 0 12px #ff2b3d55}
+
+.hero{position:relative;min-height:min(760px,100svh);display:flex;align-items:center;
+  background:#060505 url(img/hero.webp) right center/cover no-repeat;isolation:isolate}
+.hero:before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg,#060505 0%,#060505e6 30%,#06050566 55%,transparent 75%),
+             linear-gradient(0deg,var(--bg) 0%,transparent 25%)}
+.hero .wrap{width:100%;display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:20px;padding-top:110px;padding-bottom:70px}
+h1{font:500 clamp(46px,6.4vw,84px)/1.02 var(--serif);margin:0;letter-spacing:-.5px;text-wrap:balance}
+h1 em{color:var(--red);font-style:italic;text-shadow:0 0 18px #ff2b3d88,0 0 2px #ff2b3d}
+.sub{font:500 italic clamp(22px,2.4vw,28px) var(--serif);color:#cfc6c3;margin:14px 0 0}
+.rule{width:56px;height:1px;background:#ffffff40;margin:26px 0 18px}
+.tagline{font:500 clamp(20px,2vw,24px)/1.3 var(--serif);color:var(--gold);margin:0;max-width:20em}
+.ctas{display:flex;flex-wrap:wrap;gap:14px;margin-top:32px}
+.play{display:inline-flex;align-items:center;gap:10px;padding:14px 28px;border-radius:999px;
+  font:600 15px var(--sans);color:#fff;border:1.5px solid var(--red);
+  background:radial-gradient(120% 140% at 50% 0%,#8f0f1a,#3a070b);
+  box-shadow:0 0 0 1px #ff2b3d33,0 0 18px #ff2b3d77,inset 0 0 14px #ff2b3d44;transition:box-shadow .25s,transform .25s}
+.play:hover{transform:translateY(-1px);box-shadow:0 0 0 1px #ff2b3d55,0 0 30px #ff2b3daa,inset 0 0 18px #ff2b3d66}
+.play svg{width:16px;height:16px;fill:var(--red);filter:drop-shadow(0 0 4px #ff2b3d)}
+.ghost{display:inline-flex;align-items:center;padding:14px 26px;border-radius:999px;border:1px solid #ffffff40;color:var(--ink);font:500 15px var(--sans)}
+.ghost:hover{border-color:#fff}
+
+
+/* goblin dealer toy */
+.gob{position:absolute;right:max(4vw,20px);bottom:-3px;width:140px;z-index:3;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.gob .body{position:relative;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.gob img{display:block;width:100%;height:auto}
+.gob .base{filter:drop-shadow(0 8px 14px #000)}
+.gob .grip{position:absolute;inset:0;clip-path:polygon(16.4% 12.2%,22.7% 11.6%,28.6% 11.8%,29.4% 13.2%,26.9% 16.8%,19.8% 18.8%,15.4% 16.5%)}
+.gob:hover .body,.gob:focus-visible .body{transform:rotate(-2deg) scale(1.03)}
+.gob.pulling .body{animation:dig .7s ease}
+@keyframes dig{30%{transform:translateY(3px) rotate(2deg)}65%{transform:translateY(-3px) rotate(-2deg)}100%{transform:none}}
+.hand{position:absolute;left:20.9%;top:7.7%;width:11.6%;aspect-ratio:3/5;transform:translate(-50%,-50%) rotate(-25deg)}
+.hc{position:absolute;inset:0;border-radius:2px;background:linear-gradient(150deg,#fffaf3,#e6d9cb);box-shadow:0 1px 3px #000a,inset 0 0 0 .5px #0004;color:#c3101f;font-family:var(--serif);overflow:hidden;transform-origin:50% 60%}
+.hc.black{color:#141212}
+.hc.a{filter:brightness(.93)}
+.hc.k{transform:translate(46%,6%) rotate(15deg);box-shadow:-2px 1px 4px #0009,inset 0 0 0 .5px #0004}
+.hc .r{position:absolute;left:8%;top:2%;font:700 9px/0.85 var(--serif);text-align:center}
+.hc .r i{display:block;font-style:normal;font-size:7px}
+.hc .p{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;padding-top:15%}
+.gob.pulling .hc.a{animation:flipA .36s ease-in-out}
+.gob.pulling .hc.k{animation:flipK .36s .09s ease-in-out}
+@keyframes flipA{50%{transform:scaleX(0) translateY(-6%)}}
+@keyframes flipK{50%{transform:translate(46%,6%) rotate(15deg) scaleX(0)}}
+.bub{position:absolute;right:-6px;bottom:calc(100% + 6px);width:max-content;max-width:250px;padding:10px 14px;border-radius:14px;
+  background:#120c0dee;border:1px solid #ff2b3d66;box-shadow:0 0 18px #ff2b3d33,0 8px 20px #000a;
+  font:italic 500 17px/1.25 var(--serif);color:#efe8e4;transform-origin:100% 100%;transition:transform .3s cubic-bezier(.3,1.6,.5,1),opacity .2s}
+.bub:after{content:"";position:absolute;right:46px;bottom:-7px;width:12px;height:12px;background:#120c0d;border-right:1px solid #ff2b3d66;border-bottom:1px solid #ff2b3d66;transform:rotate(45deg)}
+.bub.hide{transform:scale(.6);opacity:0}
+
+.redline{height:1px;background:linear-gradient(90deg,transparent,var(--red) 20%,var(--red) 80%,transparent);box-shadow:0 0 14px 1px #ff2b3d99}
+
+section{padding:80px 0}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+h2{font:500 clamp(32px,3.6vw,44px)/1.05 var(--serif);margin:0}
+.head p{margin:0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
+.app{position:relative;overflow:hidden;background:linear-gradient(180deg,#171515,#0f0e0e);border:1px solid var(--line);border-radius:16px;
+  padding:24px 24px 22px;display:flex;flex-direction:column;min-height:250px;transition:border-color .3s,box-shadow .3s,transform .3s}
+.app .peek{position:absolute;inset:0;background-size:cover;background-position:center top;opacity:0;transition:opacity .4s;z-index:0}
+.app .peek:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0f0e0ecc 0%,#0f0e0ef2 55%)}
+.app>*:not(.peek){position:relative;z-index:1}
+.app:hover{border-color:#ff2b3d88;box-shadow:0 0 0 1px #ff2b3d33,0 0 26px #ff2b3d33;transform:translateY(-3px)}
+.app:hover .peek{opacity:.55}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.ico{width:42px;height:42px;border-radius:10px;border:1px solid #c9a45c66;display:grid;place-items:center;flex:none;background:#c9a45c0d}
+.ico svg{width:22px;height:22px;stroke:var(--gold);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.app h3{font:600 24px/1.1 var(--serif);margin:0}
+.state{font:500 11.5px var(--sans);color:var(--mute);margin-top:3px}
+.state.live{color:#ff6b77}
+.app p{margin:0 0 18px;color:#bdb3b1;font-size:15px}
+.more{margin-top:auto;font:500 14px var(--sans);color:var(--gold)}
+.more:hover{color:#e6c88a}
+.note{display:block;font-size:12.5px;color:var(--mute);margin-top:6px}
+
+.biz{position:relative;border:1px solid var(--line);border-radius:22px;overflow:hidden;
+  background:radial-gradient(80% 120% at 100% 0%,#3a070b 0%,transparent 55%),linear-gradient(180deg,#141212,#0c0b0b);
+  padding:clamp(28px,5vw,56px);display:grid;grid-template-columns:1.1fr .9fr;gap:40px}
+.kick{font:500 12px var(--sans);letter-spacing:.3em;text-transform:uppercase;color:var(--red)}
+.biz h2{margin:10px 0 14px}
+.biz p{color:#cfc6c3;font-size:17px;margin:0 0 26px;max-width:34em}
+.biz ul{list-style:none;margin:0;padding:0;align-self:center}
+.biz li{padding:14px 0 14px 34px;border-bottom:1px solid var(--line);position:relative;color:#ddd5d2}
+.biz li:before{content:"";position:absolute;left:4px;top:21px;width:10px;height:10px;transform:rotate(45deg);background:var(--red);box-shadow:0 0 8px #ff2b3d}
+
+footer{padding:70px 0 54px;text-align:center;color:var(--mute);font-size:14px}
+footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
+.foot{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:22px 0 26px}
+.coffee{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:999px;background:#ffdd00;color:#141212;font-weight:600;font-size:14px}
+.foot .ghost{padding:11px 20px;font-size:14px}
+
+@media (max-width:860px){
+  .links a:not(.keep){display:none}
+  .wordmark b{font-size:17px;letter-spacing:.24em}
+  .hero:before{background:linear-gradient(180deg,#060505cc 0%,#06050599 40%,#060505ee 75%,var(--bg) 100%)}
+  .hero .wrap{grid-template-columns:1fr;padding-top:330px}
+  .links .out{white-space:nowrap;padding:7px 12px;font-size:12.5px}
+  .wordmark small{letter-spacing:.22em}
+  .hero{background-position:78% 0;background-size:auto 520px}.pip{font-size:66px}.idx{font-size:28px}
+  .biz{grid-template-columns:1fr}
+  .gob{right:10px;width:104px}
+  .bub{right:-4px;max-width:200px;font-size:15px}
+  .bub:after{right:34px}
+  .hero .wrap{padding-bottom:260px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="#" aria-label="Suited Ace home">
+    <span class="mark"><svg viewBox="0 0 24 24"><path d="M12 2c2.6 3.9 8 6.2 8 11a4.4 4.4 0 0 1-7.2 3.4L14 22h-4l1.2-5.6A4.4 4.4 0 0 1 4 13c0-4.8 5.4-7.1 8-11z"/></svg></span>
+    <span class="wordmark"><b>Suited Ace</b><small>Software · Solutions</small></span>
+  </a>
+  <div class="links">
+    <a href="#apps">Apps</a>
+    <a href="#work">For business</a>
+    <a class="out keep" href="#work">Work with us</a>
+  </div>
+</div></nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1>It's not the nuts&hellip; <em>yet.</em></h1>
+      <p class="sub">Let's see what happens.</p>
+      <div class="rule"></div>
+      <p class="tagline">Making useful things that are fun to play with and have huge flop potential.</p>
+      <div class="ctas">
+        <a class="play" href="https://five-spot.onrender.com"><svg viewBox="0 0 24 24"><path d="M12 2c2.6 3.9 8 6.2 8 11a4.4 4.4 0 0 1-7.2 3.4L14 22h-4l1.2-5.6A4.4 4.4 0 0 1 4 13c0-4.8 5.4-7.1 8-11z"/></svg>Play Five Spot</a>
+        <a class="ghost" href="#apps">See the apps</a>
+      </div>
+    </div>
+  </div>
+  <div class="gob" id="gob" role="button" tabindex="0" aria-label="The goblin pulls a suited ace from his crate">
+    <div class="bub" id="bub">Psst. Wanna see something suited?</div>
+    <div class="body">
+      <img class="base" src="img/goblin-dealer.webp" alt="A goblin dealer in a vest and visor, standing in a crate of cards" width="353" height="484">
+      <div class="hand"><div class="hc a" id="ha"><div class="r">A<i>♥</i></div><div class="p">♥</div></div><div class="hc k" id="hk"><div class="r">K<i>♥</i></div><div class="p">♥</div></div></div>
+      <img class="grip" src="img/goblin-dealer.webp" alt="" aria-hidden="true">
+    </div>
+  </div>
+</header>
+<div class="redline"></div>
+
+<section id="apps"><div class="wrap">
+  <div class="head"><h2>On the table</h2><p>Free to play, free to use. Made with care.</p></div>
+  <div class="grid">
+
+    <article class="app"><div class="peek" style="background-image:url(img/five-spot.webp)"></div>
+      <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span>
+        <div><h3>Five Spot</h3><div class="state live">Live · play in your browser</div></div></div>
+      <p>The pre-game game from real home games. Ten cards, five spots from $1 to $5, and every spot gets its own showdown. Play the computers or send friends a link.</p>
+      <a class="more" href="https://five-spot.onrender.com">Play now →<span class="note">The free server can take about a minute to wake up.</span></a>
+    </article>
+
+    <article class="app"><div class="peek" style="background-image:url(img/signal-rat.webp)"></div>
+      <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="4" y="13" width="4" height="3" rx="1"/><rect x="10" y="7" width="4" height="3" rx="1"/><rect x="16" y="11" width="4" height="3" rx="1"/></svg></span>
+        <div><h3>Signal//Rat</h3><div class="state">Windows · released</div></div></div>
+      <p>A neon mixer that floats on your desktop. Real faders, meters, mutes and MIDI learn for your audio routing. The first of the //RAT family.</p>
+      <a class="more" href="https://github.com/ShystersApps/signal-rat">Download →</a>
+    </article>
+
+    <article class="app"><div class="peek" style="background-image:url(img/jam-rat.webp)"></div>
+      <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v8M11 5v8M15 5v8M19 5v8"/></svg></span>
+        <div><h3>Jam//Rat</h3><div class="state">Windows · released</div></div></div>
+      <p>Your live Ableton jam as eight instrument lanes on the desktop. Snaps right under Signal Rat. More //RAT modules are in the lab.</p>
+      <a class="more" href="https://github.com/ShystersApps/jam-rat">Download →</a>
+    </article>
+
+    <article class="app"><div class="peek" style="background-image:url(img/youtube-to-track.webp)"></div>
+      <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h3l2-6 3 12 3-9 2 3h5"/></svg></span>
+        <div><h3>YouTube → Track</h3><div class="state">Ableton Live 12 · released</div></div></div>
+      <p>Paste a link and the audio lands on a track, already matched to your tempo. No real-time recording, no command line.</p>
+      <a class="more" href="https://github.com/ShystersApps/youtube-to-track">Download →</a>
+    </article>
+
+    <article class="app">
+      <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+        <div><h3>Goblin Grid</h3><div class="state">Windows · public beta</div></div></div>
+      <p>Light shows for an 8×8 pad controller, built around the APC mini mk2. Chases and color that react while you play, or just glow on the desk.</p>
+      <a class="more" href="https://github.com/ShystersApps/goblin-grid">Get the beta →</a>
+    </article>
+
+    <article class="app">
+      <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
+        <div><h3>Goblinventory</h3><div class="state">Windows · public beta</div></div></div>
+      <p>For people who hoard files. A goblin sorts your movies and shows into rooms, suggests where downloads go, and lets you undo everything. Local only.</p>
+      <a class="more" href="https://github.com/ShystersApps/goblinventory">Get the beta →</a>
+    </article>
+
+  </div>
+</div></section>
+
+<section id="work" style="padding-top:20px"><div class="wrap">
+  <div class="biz">
+    <div>
+      <div class="kick">Suited Ace Solutions</div>
+      <h2>Small business? Let's find the money hiding in your week.</h2>
+      <p>Owners keep hearing they need AI, and nobody shows them what that means on a Tuesday. We sit down, find the chores eating your time and margin, and build tools that handle them. You get results, not homework.</p>
+      <div class="ctas" style="margin-top:0"><a class="play" href="https://discord.gg/5e5CUZZHk"><svg viewBox="0 0 24 24"><path d="M12 2c2.6 3.9 8 6.2 8 11a4.4 4.4 0 0 1-7.2 3.4L14 22h-4l1.2-5.6A4.4 4.4 0 0 1 4 13c0-4.8 5.4-7.1 8-11z"/></svg>Start a conversation</a></div>
+    </div>
+    <ul>
+      <li>Price checks across your vendors every week, no spreadsheet</li>
+      <li>Ordering and scheduling that stop living on paper</li>
+      <li>Customer questions answered before they reach your phone</li>
+      <li>Your data stays yours, always exportable</li>
+    </ul>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="line">Everything on the table is free. If something made you smile, the tip jar's right here.</div>
+  <div class="foot">
+    <a class="coffee" href="https://buymeacoffee.com/shysapps">☕ Buy me a coffee</a>
+    <a class="ghost" href="https://discord.gg/5e5CUZZHk">Join the Discord</a>
+    <a class="ghost" href="https://github.com/ShystersApps">GitHub</a>
+  </div>
+  <div>© 2026 Suited Ace · dealt in New York · no cards were marked in the making of this site</div>
+</div></footer>
+
+<script>
+{
+const ranks=["2","3","4","5","6","7","8","9","10","J","Q","K"];
+const suits=[["♥",1],["♦",1],["♠",0],["♣",0]];
+const lines={
+ AK:["Big slick, suited. Don't fall in love.","Looks great, misses two flops out of three.","It's not a pair. It's a lifestyle.","The hand that ruins marriages and bankrolls."],
+ BW:["Somebody's getting it in.","Classy. Dangerous.","Top pair, top kicker incoming. Probably.","Broadway's open. Bring a flashlight.","Royal flush outs: technically not zero.","This is the one you tell people about."],
+ MID:["Can't flop a straight. Can flop a flush. Stay calm.","Too high for the wheel, too low for Broadway. Still in.","The awkward middle child of suited aces.","No straights here. Just suits and hope.","Flush or bust. Mostly bust. Still playing."],
+ LOW:["The wheel draw. Fire.","Scrappy, like us.","Baby ace, grown-up dreams.","Wheel's in motion.","Cheap seat, good view.","Bottom of the deck, top of the attitude."]};
+const pick=a=>a[Math.random()*a.length|0];
+const tier=r=>r==="K"?"AK":(["Q","J","10"].includes(r)?"BW":(["6","7","8","9"].includes(r)?"MID":"LOW"));
+const generic=["Suited. Playable. Probably.","Fold? In this economy?","That's a call from the button.","Outs are a mindset.","Dealer says nice hand. Dealer lies.","Found it under a sandwich.","Fresh from the crate. Don't ask which crate.","I once saw a guy scoop a 4-way pot with this hand.","No gamble, no future.","Sometimes you just feel it coming.","If we can just get to showdown.","Ace high is pretty good pre-flop.","We probably got one over."];
+const g=document.getElementById("gob"),b=document.getElementById("bub"),ha=document.getElementById("ha"),hk=document.getElementById("hk");
+const paint=(el,r,s,red,k)=>{el.className="hc "+k+(red?"":" black");el.innerHTML='<div class="r">'+r+'<i>'+s+'</i></div><div class="p">'+s+'</div>';};
+let busy=false,n=0;
+const pull=()=>{if(busy)return;busy=true;n++;b.classList.add("hide");g.classList.remove("pulling");void g.offsetWidth;g.classList.add("pulling");
+  const [s,red]=suits[Math.random()*4|0];let r=ranks[Math.random()*ranks.length|0];if(n===1)r="5";
+  setTimeout(()=>paint(ha,"A",s,red,"a"),180);
+  setTimeout(()=>paint(hk,r,s,red,"k"),270);
+  const tag='<b style="font-style:normal;color:'+(red?'#ff4d5c':'#efe8e4')+'">A'+s+' '+r+s+'</b> ';
+  setTimeout(()=>{const L=lines[tier(r)];const q=(n>1&&Math.random()<.35)?pick(generic):pick(L);b.innerHTML=tag+q;b.classList.remove("hide");},520);
+  setTimeout(()=>{g.classList.remove("pulling");busy=false;},720);};
+g.addEventListener("click",pull);
+g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pull();}});
+}
+</script>
+</body>
+</html>
