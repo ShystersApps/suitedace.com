@@ -73,6 +73,10 @@ h1 em{color:var(--red);font-style:italic;text-shadow:0 0 18px #ff2b3d88,0 0 2px 
 .pop b{display:block;font:600 17px/1.2 var(--serif);color:var(--ink);margin-bottom:2px}
 .pk:hover .pop,.pk:focus-within .pop,.pk.open .pop{opacity:1;visibility:visible;transform:none}
 @media (max-width:520px){.pop{width:min(240px,78vw)}}
+.app .pop{left:18px;bottom:calc(100% - 14px);width:300px;z-index:30}
+.app .pop img{max-height:190px;object-fit:cover;object-position:center top}
+.app:hover .pop,.app.open .pop{opacity:1;visibility:visible;transform:none}
+.app:hover{z-index:5}
 .also{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .mini{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;border:1px solid #ff2b3d66;color:var(--ink);font:500 13.5px var(--sans);background:#ff2b3d14;transition:border-color .25s,box-shadow .25s}
 a.mini:hover{border-color:var(--red);box-shadow:0 0 14px #ff2b3d55}
@@ -117,13 +121,11 @@ section{padding:80px 0}
 h2{font:500 clamp(32px,3.6vw,44px)/1.05 var(--serif);margin:0}
 .head p{margin:0;color:var(--mute)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
-.app{position:relative;overflow:hidden;background:linear-gradient(180deg,#171515,#0f0e0e);border:1px solid var(--line);border-radius:16px;
+.app{position:relative;background:linear-gradient(180deg,#171515,#0f0e0e);border:1px solid var(--line);border-radius:16px;
   padding:24px 24px 22px;display:flex;flex-direction:column;min-height:250px;transition:border-color .3s,box-shadow .3s,transform .3s}
-.app .peek{position:absolute;inset:0;background-size:cover;background-position:center top;opacity:0;transition:opacity .4s;z-index:0}
-.app .peek:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0f0e0ecc 0%,#0f0e0ef2 55%)}
-.app>*:not(.peek){position:relative;z-index:1}
+.app>*:not(.pop){position:relative;z-index:1}
 .app:hover{border-color:#ff2b3d88;box-shadow:0 0 0 1px #ff2b3d33,0 0 26px #ff2b3d33;transform:translateY(-3px)}
-.app:hover .peek{opacity:.55}
+
 .top{display:flex;align-items:center;gap:14px;margin-bottom:14px}
 .ico{width:42px;height:42px;border-radius:10px;border:1px solid #c9a45c66;display:grid;place-items:center;flex:none;background:#c9a45c0d}
 .ico svg{width:22px;height:22px;stroke:var(--gold);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -214,47 +216,47 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
   <div class="head"><h2>On the table</h2><p>Free to play, free to use. Made with care.</p></div>
   <div class="grid">
 
-    <article class="app"><div class="peek" style="background-image:url(img/five-spot.webp)"></div>
+    <article class="app">
       <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span>
         <div><h3>Five Spot</h3><div class="state live">Live · play in your browser</div></div></div>
       <p>The pre-game game from real home games. Ten cards, five spots from $1 to $5, and every spot gets its own showdown. Play the computers or send friends a link.</p>
       <a class="more" href="https://five-spot.onrender.com">Play now →<span class="note">The free server can take about a minute to wake up.</span></a>
-    </article>
+    <span class="pop" role="tooltip"><img src="img/peek-five-spot.webp" alt="Five Spot screenshot" loading="lazy" width="300"><b>Five Spot</b>The noir table, live now</span></article>
 
-    <article class="app"><div class="peek" style="background-image:url(img/signal-rat.webp)"></div>
+    <article class="app">
       <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="4" y="13" width="4" height="3" rx="1"/><rect x="10" y="7" width="4" height="3" rx="1"/><rect x="16" y="11" width="4" height="3" rx="1"/></svg></span>
         <div><h3>Signal//Rat</h3><div class="state">Windows · released</div></div></div>
       <p>A neon mixer that floats on your desktop. Real faders, meters, mutes and MIDI learn for your audio routing. The first of the //RAT family.</p>
       <a class="more" href="https://github.com/ShystersApps/signal-rat">Download →</a>
-    </article>
+    <span class="pop" role="tooltip"><img src="img/peek-signal-rat.webp" alt="Signal//Rat screenshot" loading="lazy" width="300"><b>Signal//Rat</b>The mixer, as it ships</span></article>
 
-    <article class="app"><div class="peek" style="background-image:url(img/jam-rat.webp)"></div>
+    <article class="app">
       <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v8M11 5v8M15 5v8M19 5v8"/></svg></span>
         <div><h3>Jam//Rat</h3><div class="state">Windows · released</div></div></div>
       <p>Your live Ableton jam as eight instrument lanes on the desktop. Snaps right under Signal Rat. More //RAT modules are in the lab.</p>
       <a class="more" href="https://github.com/ShystersApps/jam-rat">Download →</a>
-    </article>
+    <span class="pop" role="tooltip"><img src="img/peek-jam-rat.webp" alt="Jam//Rat screenshot" loading="lazy" width="300"><b>Jam//Rat</b>Eight lanes, live in Ableton</span></article>
 
-    <article class="app"><div class="peek" style="background-image:url(img/youtube-to-track.webp)"></div>
+    <article class="app">
       <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h3l2-6 3 12 3-9 2 3h5"/></svg></span>
         <div><h3>YouTube → Track</h3><div class="state">Ableton Live 12 · released</div></div></div>
       <p>Paste a link and the audio lands on a track, already matched to your tempo. No real-time recording, no command line.</p>
       <a class="more" href="https://github.com/ShystersApps/youtube-to-track">Download →</a>
-    </article>
+    <span class="pop" role="tooltip"><img src="img/peek-youtube-to-track.webp" alt="YouTube → Track screenshot" loading="lazy" width="300"><b>YouTube → Track</b>Paste a link, get a track</span></article>
 
     <article class="app">
       <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
         <div><h3>Goblin Grid</h3><div class="state">Windows · public beta</div></div></div>
       <p>Light shows for an 8×8 pad controller, built around the APC mini mk2. Chases and color that react while you play, or just glow on the desk.</p>
       <a class="more" href="https://github.com/ShystersApps/goblin-grid">Get the beta →</a>
-    </article>
+    <span class="pop" role="tooltip"><img src="img/peek-goblin-grid.webp" alt="Goblin Grid screenshot" loading="lazy" width="300"><b>Goblin Grid</b>Light shows on the APC mini</span></article>
 
     <article class="app">
       <div class="top"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
         <div><h3>Goblinventory</h3><div class="state">Windows · public beta</div></div></div>
       <p>For people who hoard files. A goblin sorts your movies and shows into rooms, suggests where downloads go, and lets you undo everything. Local only.</p>
       <a class="more" href="https://github.com/ShystersApps/goblinventory">Get the beta →</a>
-    </article>
+    <span class="pop" role="tooltip"><img src="img/peek-goblinventory.webp" alt="Goblinventory screenshot" loading="lazy" width="300"><b>Goblinventory</b>Home: the hoard and its rooms</span></article>
 
   </div>
 </div></section>
@@ -316,8 +318,9 @@ g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefau
 
 <script>
 (()=>{const touch=matchMedia('(hover:none)').matches;if(!touch)return;
+document.querySelectorAll('.app').forEach(a=>a.addEventListener('click',e=>{if(e.target.closest('a'))return;const o=a.classList.contains('open');document.querySelectorAll('.app.open,.pk.open').forEach(x=>x.classList.remove('open'));if(!o)a.classList.add('open');}));
 document.querySelectorAll('.pk').forEach(pk=>{const t=pk.firstElementChild;t.addEventListener('click',e=>{if(!pk.classList.contains('open')){e.preventDefault();document.querySelectorAll('.pk.open').forEach(o=>o.classList.remove('open'));pk.classList.add('open');}});});
-document.addEventListener('click',e=>{if(!e.target.closest('.pk'))document.querySelectorAll('.pk.open').forEach(o=>o.classList.remove('open'));});})();
+document.addEventListener('click',e=>{if(!e.target.closest('.pk,.app'))document.querySelectorAll('.pk.open,.app.open').forEach(o=>o.classList.remove('open'));});})();
 </script>
 </body>
 </html>
