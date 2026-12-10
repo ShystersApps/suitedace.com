@@ -325,10 +325,10 @@ footer nav{position:static;background:none;border:0;backdrop-filter:none;display
 
 <script>
 (()=>{
-/* Intake form. Set FORM_ENDPOINT to a Formspree form URL (https://formspree.io/f/xxxx) to post
-   submissions straight to the inbox. Left empty, Send opens the visitor's email app with the
+/* Intake form. FORM_ENDPOINT is the Formspree form "Solutions intake" (account hello@suitedace.com); it posts
+   submissions straight to the inbox. If it is emptied, Send opens the visitor's email app with the
    message filled in, addressed to hello@suitedace.com. */
-const FORM_ENDPOINT="";
+const FORM_ENDPOINT="https://formspree.io/f/xzegdkry";
 const TO="hello@suitedace.com";
 const f=document.getElementById("intake"),st=document.getElementById("status");
 f.addEventListener("submit",async e=>{
