@@ -278,7 +278,7 @@ footer nav{position:static;background:none;border:0;backdrop-filter:none;display
   <div class="side">
     <div class="kick">Let's talk</div>
     <h2>Tell us what's eating your week.</h2>
-    <p>A few lines is plenty. We'll get back to you within a couple of days to set up a time to sit down. No pitch deck, no pressure.</p>
+    <p>A few lines is plenty. We'll get back to you as soon as possible to set up a time to sit down. No pitch deck, no pressure.</p>
     <p>Rather just email?</p>
     <a class="mail" href="mailto:hello@suitedace.com">hello@suitedace.com</a>
   </div>
@@ -340,7 +340,7 @@ f.addEventListener("submit",async e=>{
   if(FORM_ENDPOINT){
     st.textContent="Sending...";
     try{const r=await fetch(FORM_ENDPOINT,{method:"POST",headers:{Accept:"application/json"},body:new FormData(f)});
-      if(r.ok){f.reset();st.textContent="Got it. We'll be in touch within a couple of days.";return;}
+      if(r.ok){f.reset();st.textContent="Got it. We'll get back to you as soon as possible.";return;}
     }catch(_){}
     st.textContent="That didn't go through. Email us at "+TO+" and we'll pick it up from there.";return;}
   const body=["Name: "+d.name,"Business: "+(d.business||"-"),"Type: "+(d.kind||"-"),"Email: "+d.email,"Phone: "+(d.phone||"-"),"","What's eating my week:",d.message].join("\n");
