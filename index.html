@@ -66,6 +66,13 @@ h1 em{color:var(--red);font-style:italic;text-shadow:0 0 18px #ff2b3d88,0 0 2px 
   box-shadow:0 0 0 1px #ff2b3d33,0 0 18px #ff2b3d77,inset 0 0 14px #ff2b3d44;transition:box-shadow .25s,transform .25s}
 .play:hover{transform:translateY(-1px);box-shadow:0 0 0 1px #ff2b3d55,0 0 30px #ff2b3daa,inset 0 0 18px #ff2b3d66}
 .play svg{width:16px;height:16px;fill:var(--red);filter:drop-shadow(0 0 4px #ff2b3d)}
+.pk{position:relative;display:inline-flex}
+.pop{position:absolute;left:0;bottom:calc(100% + 12px);width:260px;padding:8px 8px 12px;border-radius:14px;background:#141010f2;border:1px solid #ff2b3d66;box-shadow:0 12px 40px #000c,0 0 18px #ff2b3d33;
+  font:400 13.5px/1.4 var(--sans);color:#ddd5d2;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .18s,transform .18s,visibility .18s;z-index:20;pointer-events:none}
+.pop img{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:9px}
+.pop b{display:block;font:600 17px/1.2 var(--serif);color:var(--ink);margin-bottom:2px}
+.pk:hover .pop,.pk:focus-within .pop,.pk.open .pop{opacity:1;visibility:visible;transform:none}
+@media (max-width:520px){.pop{width:min(240px,78vw)}}
 .also{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .mini{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;border:1px solid #ff2b3d66;color:var(--ink);font:500 13.5px var(--sans);background:#ff2b3d14;transition:border-color .25s,box-shadow .25s}
 a.mini:hover{border-color:var(--red);box-shadow:0 0 14px #ff2b3d55}
@@ -183,12 +190,12 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
       <div class="rule"></div>
       <p class="tagline">Making useful things that are fun to play with and have huge flop potential.</p>
       <div class="ctas">
-        <a class="play" href="https://five-spot.onrender.com"><svg viewBox="0 0 24 24"><path d="M12 2c2.6 3.9 8 6.2 8 11a4.4 4.4 0 0 1-7.2 3.4L14 22h-4l1.2-5.6A4.4 4.4 0 0 1 4 13c0-4.8 5.4-7.1 8-11z"/></svg>Play Five Spot</a>
+        <span class="pk"><a class="play" href="https://five-spot.onrender.com"><svg viewBox="0 0 24 24"><path d="M12 2c2.6 3.9 8 6.2 8 11a4.4 4.4 0 0 1-7.2 3.4L14 22h-4l1.2-5.6A4.4 4.4 0 0 1 4 13c0-4.8 5.4-7.1 8-11z"/></svg>Play Five Spot</a><span class="pop" role="tooltip"><img src="img/peek-five-spot.webp" alt="Five Spot table" loading="lazy" width="260"><b>Five Spot</b>Our version of the classic Moss Poker.</span></span>
         <a class="ghost" href="#apps">See the apps</a>
       </div>
       <div class="also">
-        <a class="mini" href="/homegame/">The Home Game <span>pre-alpha</span></a>
-        <span class="mini off" aria-disabled="true">Skyline <span>coming soon</span></span>
+        <span class="pk"><a class="mini" href="/homegame/">The Home Game <span>pre-alpha</span></a><span class="pop" role="tooltip"><img src="img/peek-homegame.webp" alt="The Home Game apartment" loading="lazy" width="260"><b>The Home Game</b>Grow a home poker game from one folding table to the best night in town.</span></span>
+        <span class="pk"><span class="mini off" aria-disabled="true" tabindex="0">Skyline <span>coming soon</span></span><span class="pop" role="tooltip"><img src="img/peek-skyline.webp" alt="Skyline table" loading="lazy" width="260"><b>Skyline</b>Our version of the classic Five-O Poker.</span></span>
       </div>
     </div>
   </div>
@@ -305,6 +312,12 @@ const pull=()=>{if(busy)return;busy=true;n++;b.classList.add("hide");g.classList
 g.addEventListener("click",pull);
 g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pull();}});
 }
+</script>
+
+<script>
+(()=>{const touch=matchMedia('(hover:none)').matches;if(!touch)return;
+document.querySelectorAll('.pk').forEach(pk=>{const t=pk.firstElementChild;t.addEventListener('click',e=>{if(!pk.classList.contains('open')){e.preventDefault();document.querySelectorAll('.pk.open').forEach(o=>o.classList.remove('open'));pk.classList.add('open');}});});
+document.addEventListener('click',e=>{if(!e.target.closest('.pk'))document.querySelectorAll('.pk.open').forEach(o=>o.classList.remove('open'));});})();
 </script>
 </body>
 </html>
