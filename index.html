@@ -211,7 +211,7 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
       </div>
       <div class="also">
         <span class="pk" data-live="homegame"><a class="mini" href="/homegame/">The Home Game <span>pre-alpha</span></a><span class="pop" role="tooltip"><img src="img/peek-homegame.webp" alt="The Home Game apartment" loading="lazy" width="260"><b>The Home Game</b>Grow a home poker game from one folding table to the best night in town.</span></span>
-        <span class="pk" data-live="towers"><a class="mini" href="https://skyline-5zs7.onrender.com">Troutman Towers <span>new</span></a><span class="pop" role="tooltip"><img src="img/peek-troutman-towers.webp" alt="Troutman Towers table" loading="lazy" width="260"><b>Troutman Towers</b>Our version of the classic Five-O Poker.</span></span>
+        <span class="pk"><a class="mini" href="https://skyline-5zs7.onrender.com">Troutman Towers <span>new</span></a><span class="pop" role="tooltip"><img src="img/peek-troutman-towers.webp" alt="Troutman Towers table" loading="lazy" width="260"><b>Troutman Towers</b>Our version of the classic Five-O Poker.</span></span>
       </div>
       <div class="ctas apps-cta"><a class="ghost" href="#apps">See the apps</a></div>
     </div>
@@ -347,7 +347,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.pk,.app'))document.
    on the first ask (so the game is warm when you tap Play); until it answers, or if it can't, the
    button just shows no count. Polls gently while the tab is visible and someone is around. */
 (function(){try{
-  var SRC={'five-spot':'https://five-spot.onrender.com/live',gin:'https://card-room-sccd.onrender.com/live',towers:'https://skyline-5zs7.onrender.com/live'};
+  var SRC={'five-spot':'https://five-spot.onrender.com/live',gin:'https://card-room-sccd.onrender.com/live'};
   var EVERY=45000,IDLE=15*60000,last=Date.now(),timer=0,miss={};
   var tags={};document.querySelectorAll('.pk[data-live]').forEach(function(pk){var a=pk.firstElementChild,el=document.createElement('span');
     el.className='lc';el.hidden=true;el.setAttribute('aria-live','polite');el.innerHTML='<i aria-hidden="true"></i><b style="font-weight:inherit"></b>';a.appendChild(el);tags[pk.dataset.live]=el;});
