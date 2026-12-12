@@ -74,7 +74,8 @@ h1 em{color:var(--red);font-style:italic;text-shadow:0 0 18px #ff2b3d88,0 0 2px 
   font:400 13.5px/1.4 var(--sans);color:#ddd5d2;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .18s,transform .18s,visibility .18s;z-index:20;pointer-events:none}
 .pop img{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:9px}
 .pop b{display:block;font:600 17px/1.2 var(--serif);color:var(--ink);margin-bottom:2px}
-.pk:hover .pop,.pk:focus-within .pop,.pk.open .pop{opacity:1;visibility:visible;transform:none}
+.pk.open .pop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+@media (hover:hover) and (pointer:fine){.pk:hover .pop,.pk:focus-within .pop{opacity:1;visibility:visible;transform:none;pointer-events:auto}.pop::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px}}
 @media (max-width:520px){.pop{width:min(240px,78vw)}}
 .app .pop{left:18px;bottom:calc(100% - 14px);width:300px;z-index:30}
 .app .pop img{max-height:190px;object-fit:cover;object-position:center top}
@@ -201,6 +202,7 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
       <div class="also">
         <span class="pk"><a class="mini" href="/homegame/">The Home Game <span>pre-alpha</span></a><span class="pop" role="tooltip"><img src="img/peek-homegame.webp" alt="The Home Game apartment" loading="lazy" width="260"><b>The Home Game</b>Grow a home poker game from one folding table to the best night in town.</span></span>
         <span class="pk"><a class="mini" href="https://skyline-5zs7.onrender.com">Troutman Towers <span>new</span></a><span class="pop" role="tooltip"><img src="img/peek-troutman-towers.webp" alt="Troutman Towers table" loading="lazy" width="260"><b>Troutman Towers</b>Our version of the classic Five-O Poker.</span></span>
+        <span class="pk"><a class="mini" href="https://card-room-sccd.onrender.com">Back Room Gin <span>new</span></a><span class="pop" role="tooltip"><img src="img/peek-back-room-gin.webp" alt="Back Room Gin table" loading="lazy" width="260"><b>Back Room Gin</b>Gin Rummy for the crew, before the game and after it.</span></span>
       </div>
     </div>
   </div>
@@ -322,7 +324,11 @@ g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefau
 <script>
 (()=>{const touch=matchMedia('(hover:none)').matches;if(!touch)return;
 document.querySelectorAll('.app').forEach(a=>a.addEventListener('click',e=>{if(e.target.closest('a'))return;const o=a.classList.contains('open');document.querySelectorAll('.app.open,.pk.open').forEach(x=>x.classList.remove('open'));if(!o)a.classList.add('open');}));
-document.querySelectorAll('.pk').forEach(pk=>{const t=pk.firstElementChild;t.addEventListener('click',e=>{if(!pk.classList.contains('open')){e.preventDefault();document.querySelectorAll('.pk.open').forEach(o=>o.classList.remove('open'));pk.classList.add('open');}});});
+const hov=matchMedia('(hover:hover) and (pointer:fine)').matches;
+document.querySelectorAll('.pk').forEach(pk=>{const t=pk.firstElementChild,pop=pk.querySelector('.pop');
+  // touch: first tap peeks, tapping the pill again closes, tapping the peek opens the game. mouse: hover peeks, click goes.
+  t.addEventListener('click',e=>{if(hov)return;e.preventDefault();const o=pk.classList.contains('open');document.querySelectorAll('.pk.open,.app.open').forEach(x=>x.classList.remove('open'));if(!o)pk.classList.add('open');});
+  if(pop){pop.style.cursor='pointer';pop.addEventListener('click',()=>{if(t.href)location.href=t.href;});}});
 document.addEventListener('click',e=>{if(!e.target.closest('.pk,.app'))document.querySelectorAll('.pk.open,.app.open').forEach(o=>o.classList.remove('open'));});})();
 </script>
 <script>
