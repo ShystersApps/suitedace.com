@@ -424,11 +424,37 @@ var SCORES=[]; try{SCORES=JSON.parse(store('pluto.scores')||'[]')||[];}catch(e){
 if(SCORES.length)BEST=Math.max(BEST,SCORES[0].s);
 var LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?';
 var INI={l:[0,0,0],pos:0,rank:0,lastRow:-1};
-function qualifies(sc){ return sc>0 && (SCORES.length<10 || sc>SCORES[SCORES.length-1].s); }
+/* crew leaderboard (shared): lives on the Card Room server; this phone's list is the fallback */
+var API='https://card-room-sccd.onrender.com/pluto/scores';
+try{ var qa=new URLSearchParams(location.search).get('api'); if(qa&&/^http:\/\/localhost:\d+\//.test(qa))API=qa; }catch(e){}
+var CREW=null; try{CREW=JSON.parse(store('pluto.crew')||'null');}catch(e){CREW=null;}
+var NET={busy:false,offline:false,lastGet:0};
+function board(){ return CREW&&CREW.length?CREW:SCORES; }
+function topScore(){ var b=board(); return b.length?b[0]:null; }
+function fetchCrew(){
+  if(NET.busy||Date.now()-NET.lastGet<45000)return; NET.lastGet=Date.now();
+  try{ fetch(API,{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){ if(j&&Array.isArray(j.top)){CREW=j.top;store('pluto.crew',JSON.stringify(CREW));NET.offline=false;} flushPending(); }).catch(function(){NET.offline=true;}); }catch(e){}
+}
+function postScore(row,cb){
+  try{ fetch(API,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify(row)}).then(function(r){return r.json();})
+    .then(function(j){ if(j&&Array.isArray(j.top)){CREW=j.top;store('pluto.crew',JSON.stringify(CREW));} cb(!!(j&&j.ok),j); })
+    .catch(function(){cb(false);}); }catch(e){cb(false);}
+}
+function flushPending(){
+  var p=[]; try{p=JSON.parse(store('pluto.pending')||'[]');}catch(e){}
+  if(!p.length)return; var row=p.shift(); store('pluto.pending',JSON.stringify(p));
+  postScore(row,function(ok,j){ if(!ok&&!(j&&j.why)){ p.unshift(row); store('pluto.pending',JSON.stringify(p)); } else if(p.length) setTimeout(flushPending,9000); });
+}
+function qualifies(sc){
+  if(!(sc>0))return false;
+  var c=CREW||[]; var crewOk=c.length<10||sc>c[c.length-1].s;
+  var localOk=SCORES.length<10||sc>SCORES[SCORES.length-1].s;
+  return crewOk||localOk;
+}
 function startInitials(){
   var last=(store('pluto.ini')||'AAA').toUpperCase();
   INI.l=[0,1,2].map(function(i){var j=LETTERS.indexOf(last[i]||'A');return j<0?0:j;});
-  INI.pos=0; INI.rank=1; for(var i=0;i<SCORES.length;i++)if(SCORES[i].s>=G.score)INI.rank++;
+  INI.pos=0; INI.rank=1; var bb=board(); for(var i=0;i<bb.length;i++)if(bb[i].s>=G.score)INI.rank++;
   G.state='initials'; G.t=0; sfx('heart');
 }
 function iniName(){ return INI.l.map(function(i){return LETTERS[i];}).join(''); }
@@ -445,9 +471,16 @@ function saveInitials(){
   var n=iniName(); store('pluto.ini',n);
   var row={n:n,s:G.score,h:G.hand,d:Date.now()};
   SCORES.push(row); SCORES.sort(function(a,b){return b.s-a.s;}); SCORES=SCORES.slice(0,10);
-  INI.lastRow=SCORES.indexOf(row);
+  INI.lastRow=-1; INI.row=row;
   store('pluto.scores',JSON.stringify(SCORES)); sfx('blinds');
   G.state='over'; G.t=0; anyPress=false;
+  NET.busy=true; NET.sent=0;
+  var send={n:n,s:G.score,h:G.hand,t:Math.round(G.time)};
+  postScore(send,function(ok,j){
+    NET.busy=false; NET.sent=ok?1:-1; NET.offline=!ok&&!(j&&j.why);
+    if(!ok&&NET.offline){ var p=[]; try{p=JSON.parse(store('pluto.pending')||'[]');}catch(e){} p.push(send); store('pluto.pending',JSON.stringify(p.slice(-5))); }
+    if(ok&&j.rank)INI.rank=j.rank;
+  });
 }
 function canvasPt(x,y){ var r=cv.getBoundingClientRect(); return {x:(x-r.left)/r.width*W, y:(y-r.top)/r.height*H}; }
 function iniTap(x,y){
@@ -579,6 +612,7 @@ function die(cause){
   P.dead=true; G.cause=cause; G.quip=pick(QUIPS[cause]); G.state='dying'; G.t=0; musicStop();
   shake=8;
   if(cause==='crate')sfx('crate'); else sfx('die');
+  NET.lastGet=0; fetchCrew(); NET.sent=0; INI.row=null;
   G.score=Math.floor(G.score); if(G.score>BEST){BEST=G.score;store('pluto.best',BEST);G.newBest=true;}
   if(G.hand>BESTHAND){BESTHAND=G.hand;store('pluto.besthand',BESTHAND);}
 }
@@ -962,6 +996,8 @@ function drawHUD(){
   cx.fillStyle='rgba(0,0,0,.6)'; cx.fillRect(0,0,W,14);
   for(var i=0;i<3;i++)cx.drawImage(i<P.hearts?ITEM.heart:ITEM.heartE,4+i*10,3);
   txt(String(Math.floor(G.score)).padStart(7,'0'),160,3,'#ffffff','center');
+  var ts=topScore();
+  if(ts){ var beat=G.score>ts.s; txt(beat?'NEW HI!':'HI '+ts.n+' '+ts.s,160,17,beat?(Math.floor(G.time*4)%2?'#7ff0ff':'#ffffff'):'#ffd77a','center',8); }
   txt('HAND '+G.hand,W-4,3,'#ffd77a','right');
   // bark meter
   var bm=P.bark>0?1-P.bark/5.5:1;
@@ -1018,6 +1054,17 @@ function drawTitle(){
   var wob=Math.round(Math.sin(t*2)*2);
   txt('PLUTO',160,30+wob,'#ffd77a','center',32);
   txt('UNDER THE TABLE',160,70,'#ff5a6e','center',8);
+  fetchCrew();
+  var B=board();
+  if(B.length&&Math.floor(t/7)%2===1){
+    txt(CREW&&CREW.length?'- CREW TOP 10 -':'- TOP 10 -',160,86,'#ffd77a','center',8);
+    for(var i=0;i<Math.min(B.length,6);i++){ var r=B[i], y=99+i*11, col=i===0?'#ffd77a':'#d8c8b8';
+      txt((i+1)+'.',72,y,col,'left',8); txt(r.n,100,y,col,'left',8); txt(String(r.s),246,y,col,'right',8); }
+    if(B.length>6) txt('...',160,99+6*11-3,'#8a7a6a','center',8);
+    if(Math.floor(t*2)%2===0) txt(isTouch?'TAP TO PLAY':'PRESS SPACE TO PLAY',160,170,'#ffffff','center',8);
+    txt(isTouch?'DRAG TO MOVE · WOOF BUTTON BARKS':'ARROWS MOVE · SPACE BARKS',160,184,'#9d8c80','center',8);
+    return;
+  }
   // legend
   cx.drawImage(ITEM.pretzel,48,92); cx.drawImage(ITEM.cheese,60,93); txt('EAT SNACKS',74,93,'#ffffff','left',8);
   cx.drawImage(ITEM.baggie,48,106); txt('NEVER EAT THE BAGGIE',74,108,'#ff6a7a','left',8);
@@ -1026,7 +1073,7 @@ function drawTitle(){
   txt('DODGE FEET, DRINKS AND NIKKI',160,152,'#c9b8a8','center',8);
   if(Math.floor(t*2)%2===0) txt(isTouch?'TAP TO PLAY':'PRESS SPACE TO PLAY',160,170,'#ffffff','center',8);
   txt(isTouch?'DRAG TO MOVE · WOOF BUTTON BARKS':'ARROWS MOVE · SPACE BARKS',160,184,'#9d8c80','center',8);
-  if(SCORES.length) txt('HI '+SCORES[0].n+' '+SCORES[0].s,160,197,'#ffd77a','center',8); else if(BEST>0) txt('BEST '+BEST,160,197,'#ffd77a','center',8);
+  var ts=topScore(); if(ts) txt('HI '+ts.n+' '+ts.s,160,197,'#ffd77a','center',8); else if(BEST>0) txt('BEST '+BEST,160,197,'#ffd77a','center',8);
 }
 function drawOver(){
   var a=Math.min(1,G.t*3);
@@ -1035,10 +1082,12 @@ function drawOver(){
   txt(CAUSE[G.cause]||'GAME OVER',160,26,G.cause==='crate'?'#ff8fb0':'#ff5a6e','center',16);
   txt(G.quip,160,46,'#c9b8a8','center',8);
   txt('SCORE '+Math.floor(G.score)+'   HAND '+G.hand,160,60,'#ffffff','center',8);
-  txt('- TOP 10 -',160,76,'#ffd77a','center',8);
-  if(!SCORES.length) txt('NO SCORES YET',160,120,'#6a5a4a','center',8);
-  for(var i=0;i<SCORES.length;i++){
-    var r=SCORES[i], y=88+i*11, hi=i===INI.lastRow;
+  var B=board(), crew=!!(CREW&&CREW.length);
+  txt(NET.busy?'- SENDING TO THE CREW BOARD... -':crew?'- CREW TOP 10 -':'- TOP 10 (THIS PHONE) -',160,76,'#ffd77a','center',8);
+  if(!B.length) txt('NO SCORES YET',160,120,'#6a5a4a','center',8);
+  if(NET.sent===-1&&!NET.busy) txt(NET.offline?'OFFLINE: WILL SEND NEXT TIME':'CREW BOARD SAID NO',160,194,'#ff8a7a','center',8);
+  for(var i=0;i<B.length;i++){
+    var r=B[i], y=88+i*11, hi=!!(INI.row&&r.n===INI.row.n&&r.s===INI.row.s);
     var col=hi?(Math.floor(G.t*5)%2?'#7ff0ff':'#ffffff'):i===0?'#ffd77a':'#d8c8b8';
     txt((i<9?' ':'')+(i+1)+'.',58,y,col,'left',8);
     txt(r.n,92,y,col,'left',8);
@@ -1069,6 +1118,7 @@ function drawInitials(){
 
 /* ---------- boot ---------- */
 function boot(){
+  NET.lastGet=0; fetchCrew();
   buildPluto(); buildNikki(); buildShoes(); buildItems(); buildFloor();
   BACON=sprite(12,6,function(p){p('#c8402e',0,0,12,6);p('#f6d0b0',0,2,12,1);p('#e86a4e',1,0,3,2);p('#e86a4e',6,3,4,2);p('#8a2418',0,5,12,1);});
   var last=performance.now();
