@@ -1,6 +1,10 @@
 # The Home Game lives in ShystersApps/homegame. This copy at suitedace.com/homegame/ is never edited by hand:
 # every 10 minutes (or on demand) this workflow copies homegame's main index.html here if it changed.
 # A pull request that edits homegame/ by hand fails the check below, so the two copies can't drift apart.
+# Reading homegame uses the HOMEGAME_READ_TOKEN secret when it is set (a fine-grained token with read-only
+# Contents access to ShystersApps/homegame), so the sync keeps working once that repo is private. Without the
+# secret it falls back to the built-in token, which can only read homegame while homegame is public.
+# The push to this repo and the Pages rebuild still use the built-in token.
 name: Sync Home Game
 on:
   schedule:
@@ -24,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: homegame/index.html must match ShystersApps/homegame main
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.HOMEGAME_READ_TOKEN || github.token }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw' "repos/$SRC/contents/index.html?ref=main" > /tmp/src.html
           if ! cmp -s /tmp/src.html homegame/index.html; then
@@ -42,7 +46,7 @@ jobs:
       - name: Copy homegame main if it changed
         id: copy
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.HOMEGAME_READ_TOKEN || github.token }}
         run: |
           sha=$(gh api "repos/$SRC/commits/main" --jq .sha)
           gh api -H 'Accept: application/vnd.github.raw' "repos/$SRC/contents/index.html?ref=$sha" > /tmp/src.html
