@@ -102,7 +102,10 @@ a.mini:hover{border-color:var(--red);box-shadow:0 0 14px #ff2b3d55}
 
 
 /* goblin dealer toy */
-.gob{position:absolute;right:max(4vw,20px);bottom:-3px;width:140px;z-index:3;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.gob{position:fixed;right:max(4vw,20px,env(safe-area-inset-right));bottom:max(0px,env(safe-area-inset-bottom));width:140px;z-index:25;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none;
+  transition:width .35s ease}
+/* pinned like a chat bubble: once the hero scrolls away he shrinks a size and keeps quiet until tapped */
+.gob.docked{width:108px}
 .gob .body{position:relative;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
 .gob img{display:block;width:100%;height:auto}
 .gob .base{filter:drop-shadow(0 8px 14px #000)}
@@ -126,7 +129,7 @@ a.mini:hover{border-color:var(--red);box-shadow:0 0 14px #ff2b3d55}
   background:#120c0dee;border:1px solid #ff2b3d66;box-shadow:0 0 18px #ff2b3d33,0 8px 20px #000a;
   font:italic 500 17px/1.25 var(--serif);color:#efe8e4;transform-origin:100% 100%;transition:transform .3s cubic-bezier(.3,1.6,.5,1),opacity .2s}
 .bub:after{content:"";position:absolute;right:46px;bottom:-7px;width:12px;height:12px;background:#120c0d;border-right:1px solid #ff2b3d66;border-bottom:1px solid #ff2b3d66;transform:rotate(45deg)}
-.bub.hide{transform:scale(.6);opacity:0}
+.bub.hide{transform:scale(.6);opacity:0;pointer-events:none}
 
 .redline{height:1px;background:linear-gradient(90deg,transparent,var(--red) 20%,var(--red) 80%,transparent);box-shadow:0 0 14px 1px #ff2b3d99}
 
@@ -176,10 +179,12 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
   .wordmark small{letter-spacing:.22em}
   .hero{background-position:78% 0;background-size:auto 520px}.pip{font-size:66px}.idx{font-size:28px}
   .biz{grid-template-columns:1fr}
-  .gob{right:10px;width:104px}
+  .gob,.gob.docked{right:max(10px,env(safe-area-inset-right));width:78px}
+  .bub{max-width:190px}
   .bub{right:-4px;max-width:200px;font-size:15px}
   .bub:after{right:34px}
-  .hero .wrap{padding-bottom:260px}
+  .hero .wrap{padding-bottom:110px}
+  footer{padding-bottom:max(120px,calc(100px + env(safe-area-inset-bottom)))}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -218,6 +223,8 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
       <div class="ctas apps-cta"><a class="ghost" href="#apps">See the apps</a></div>
     </div>
   </div>
+</header>
+<!-- goblin dealer: lives outside the hero so he can stay pinned to the corner above everything -->
   <div class="gob" id="gob" role="button" tabindex="0" aria-label="The goblin pulls a suited ace from his crate">
     <div class="bub" id="bub">Psst. Wanna see something suited?</div>
     <div class="body">
@@ -226,7 +233,6 @@ footer .line{font:italic 500 22px var(--serif);color:var(--ink)}
       <img class="grip" src="img/goblin-dealer.webp" alt="" aria-hidden="true">
     </div>
   </div>
-</header>
 <div class="redline"></div>
 
 <section id="apps" style="padding-bottom:55px"><div class="wrap">
@@ -329,6 +335,13 @@ const pull=()=>{if(busy)return;busy=true;n++;b.classList.add("hide");g.classList
   setTimeout(()=>{const L=lines[tier(r)];const q=(n>1&&Math.random()<.35)?pick(generic):pick(L);b.innerHTML=tag+q;b.classList.remove("hide");},520);
   setTimeout(()=>{g.classList.remove("pulling");busy=false;},720);};
 g.addEventListener("click",pull);
+/* pinned to the corner: when the hero is out of view he docks (smaller) and his bubble tucks away on scroll; a tap brings it back */
+const hero=document.querySelector(".hero");let shownAt=null;
+const dock=on=>g.classList.toggle("docked",on);
+if("IntersectionObserver" in window)new IntersectionObserver(([e])=>dock(!e.isIntersecting),{threshold:.25}).observe(hero);
+let nap;new MutationObserver(()=>{if(b.classList.contains("hide"))return;shownAt=scrollY;clearTimeout(nap);nap=setTimeout(()=>{if(g.classList.contains("docked"))b.classList.add("hide");},7000);}).observe(b,{attributes:true,attributeFilter:["class"]});
+if(matchMedia("(max-width:860px)").matches)b.classList.add("hide");else shownAt=scrollY;
+addEventListener("scroll",()=>{if(shownAt!==null&&Math.abs(scrollY-shownAt)>60&&!b.classList.contains("hide")){b.classList.add("hide");shownAt=null;}},{passive:true});
 g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pull();}});
 }
 </script>
