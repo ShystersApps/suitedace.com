@@ -1,0 +1,62 @@
+# The Home Game lives in ShystersApps/homegame. This copy at suitedace.com/homegame/ is never edited by hand:
+# every 10 minutes (or on demand) this workflow copies homegame's main index.html here if it changed.
+# A pull request that edits homegame/ by hand fails the check below, so the two copies can't drift apart.
+name: Sync Home Game
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: ['homegame/**']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: sync-homegame
+  cancel-in-progress: false
+env:
+  SRC: ShystersApps/homegame
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: homegame/index.html must match ShystersApps/homegame main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$SRC/contents/index.html?ref=main" > /tmp/src.html
+          if ! cmp -s /tmp/src.html homegame/index.html; then
+            echo "::error file=homegame/index.html::This copy is synced automatically from $SRC. Make the change in $SRC instead; it lands here within about 10 minutes of merging."
+            exit 1
+          fi
+          echo "homegame/index.html matches $SRC main."
+  sync:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Copy homegame main if it changed
+        id: copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$SRC/commits/main" --jq .sha)
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$SRC/contents/index.html?ref=$sha" > /tmp/src.html
+          test -s /tmp/src.html
+          if cmp -s /tmp/src.html homegame/index.html; then echo "Already in sync with $SRC@${sha:0:7}."; exit 0; fi
+          cp /tmp/src.html homegame/index.html
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Sync Home Game from $SRC@${sha:0:7}"
+          git push origin HEAD:main
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+      - name: Rebuild GitHub Pages
+        if: steps.copy.outputs.changed == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
