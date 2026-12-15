@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+<!-- The Home Game. Copyright (c) 2026 ShysApps. All rights reserved.
+     Proprietary and not open source: no copying, modifying, redistributing or hosting
+     without written permission. See LICENSE. feedback@suitedace.com -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -84,6 +87,9 @@ input.name{font-family:inherit;font-size:18px;padding:6px 10px;border-radius:8px
 #hint{position:absolute;left:280px;right:200px;bottom:8px;text-align:center;font-size:12px;color:var(--dim);pointer-events:none;text-shadow:0 1px 0 #000}
 #shop{position:absolute;right:8px;top:70px;bottom:34px;width:372px;background:linear-gradient(#241a3cf5,#17102af5);border:2px solid var(--line);border-radius:12px;display:flex;flex-direction:column;box-shadow:0 8px 30px #000a;transform:translateX(110%);transition:transform .25s cubic-bezier(.2,1.2,.4,1)}
 #shop.open{transform:none}
+/* A closed shop is hidden outright, not just slid off. On iPhones the notch inset pushed the slid-off panel partly back on screen. */
+#shop:not(.open){visibility:hidden;pointer-events:none;transition:transform .25s cubic-bezier(.2,1.2,.4,1),visibility 0s .25s}
+#stage.cmp #shop:not(.open){transform:translateX(calc(110% + 80px))}
 #shop header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:2px solid var(--line)}
 #shop header b{color:var(--gold);font-size:16px}
 #tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px}
@@ -122,6 +128,10 @@ input.name{font-family:inherit;font-size:18px;padding:6px 10px;border-radius:8px
 .box h2{margin:0 0 8px;font-size:26px;color:var(--gold)}
 .box table{margin:8px auto;font-size:16px;border-collapse:collapse}.box td{padding:2px 12px;text-align:left}.box td:last-child{text-align:right;color:var(--gold)}
 .box .q{color:var(--dim);font-size:14px;margin:4px 0;font-style:italic}
+.box{max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.box .acts{position:sticky;bottom:-22px;margin:10px -8px -10px;padding:10px 0 12px;background:linear-gradient(#17102a00,#17102a 35%);text-align:center}
+#stage.cmp .box .acts{bottom:-12px}
+.box .bx{position:sticky;top:-10px;float:right;margin:-12px -18px 0 0;width:34px;height:34px;padding:0;border-radius:50%;font-size:16px;line-height:1;z-index:2}
 .box .tot td{border-top:2px solid var(--line);font-size:20px;color:#7dffb0!important}
 #title .logo{font-size:64px;line-height:.95;color:var(--pink);text-shadow:0 0 12px #ff4f8b,0 0 40px #ff4f8b99,0 5px 0 #7a1f47;animation:flick 4s infinite}
 #title .logo em{font-style:normal;color:var(--gold);text-shadow:0 0 12px #ffd166,0 0 40px #ffd16699,0 5px 0 #8a5a12}
@@ -134,6 +144,7 @@ input.name{font-family:inherit;font-size:18px;padding:6px 10px;border-radius:8px
 #title .links a,#toyTag a{color:var(--cyan)}
 #toyTag{position:absolute;right:8px;bottom:6px;z-index:5;font-size:11px;color:var(--dim);background:#140e1ecc;border:1px solid var(--line);border-radius:8px;padding:3px 8px;pointer-events:auto}
 #toyTag b{color:var(--gold)}
+#title .links .copy{opacity:.7;font-size:.9em}
 #hint{padding:0}
 #stage.sm #hint{padding:0 8px 26px}
 #nhud{position:absolute;left:8px;right:150px;bottom:8px;z-index:6;display:flex;flex-direction:column;gap:5px;align-items:center;pointer-events:none}
@@ -262,9 +273,10 @@ button[hidden]{display:none!important}
   <p class="sub">Move: WASD / arrows or click the floor · Drag furniture to rearrange · B: shop · E: use · N: host</p>
   <p class="links">This is a toy we're building in the open. Things will break, prices are made up, and your save may get wiped between versions.<br>
   Thoughts or suggestions? Email <a href="mailto:feedback@suitedace.com?subject=The%20Home%20Game">feedback@suitedace.com</a><br>
-  Enjoying it? <a href="https://buymeacoffee.com/shysapps" target="_blank" rel="noopener">Buy me a coffee</a> · <a href="https://suitedace.com">suitedace.com</a></p>
+  Enjoying it? <a href="https://buymeacoffee.com/shysapps" target="_blank" rel="noopener">Buy me a coffee</a> · <a href="https://suitedace.com">suitedace.com</a><br>
+  <span class="copy">© 2026 ShysApps. All rights reserved.</span></p>
 </div>
-<div id="toyTag"><b>PRE-ALPHA TOY</b> · <a href="mailto:feedback@suitedace.com?subject=The%20Home%20Game">feedback</a> · <a href="https://buymeacoffee.com/shysapps" target="_blank" rel="noopener">☕</a></div>
+<div id="toyTag"><b>PRE-ALPHA TOY</b> · <a href="mailto:feedback@suitedace.com?subject=The%20Home%20Game">feedback</a> · <a href="https://buymeacoffee.com/shysapps" target="_blank" rel="noopener">☕</a> · © 2026 ShysApps</div>
 </div></div>
 <script>
 'use strict';
@@ -1272,9 +1284,10 @@ function openDealer(){ const d=state.dealer; if(!d||night)return; const st=deale
     <div style="margin:10px 0;height:10px;border-radius:5px;background:#1a1426;overflow:hidden"><div style="height:100%;width:${Math.round(d.skill*100)}%;background:linear-gradient(90deg,#7a3fd0,#ff4f8b,#ffd166)"></div></div>
     <table>${row('Nights dealt',d.nights)}${row('Hours at the table',Math.round(st.hours*10)/10)}${row('Hands per hour',st.hands)}${row('Rake per hour','$'+st.rake)}${row('Mistakes per hour',st.mistakes)}${row('Tips per hour','$'+st.tips)}${row('Pace if they deal tonight',handsPerHour({dealerSkill:d.skill,speed:summary().speed||0,players:6})+' hands an hour (you: '+handsPerHour({dealerSkill:null,speed:summary().speed||0,players:6})+')')}${row('Mistake chance per hand',Math.round(dealerMistakeChance(d.skill)*100)+'%')}</table>
     <div class="q">${d.pro?`${tiedTo(d.id).length} of your players came in with ${d.name}. The ones who are not loyal to you yet leave when ${d.name} does. `:''}${d.name} works for tips and does not take a seat.${d.nights>=2?' They talk the game up around the neighborhood.':''}</div>
-    <div style="text-align:center;margin-top:10px"><button class="big" id="bNext" data-enter>Good to know</button> <button id="bFire">Let ${d.name} go</button></div>`;
-  const close=()=>{$('modal').hidden=true;$('mbox').className='box';refresh();};
-  $('bNext').onclick=close; $('bFire').onclick=()=>{ if(d.pro){ $('modal').hidden=true; $('mbox').className='box'; velvetOut('fired'); return; } toast(d.name+' is back to being a player. You are dealing again.'); state.dealer=null; state.dealerPass=state.night+3; save(); close(); }; SFX.pick(); $('modal').hidden=false; }
+    <div class="acts"><button class="big" id="bNext" data-enter>Good to know</button> <button id="bFire">Let ${d.name} go</button></div>`;
+  $('mbox').insertAdjacentHTML('afterbegin','<button class="bx" id="bX" aria-label="Close">✕</button>');
+  const close=()=>{$('modal').onclick=null;$('modal').hidden=true;$('mbox').className='box';refresh();};
+  $('bNext').onclick=close; $('bX').onclick=close; $('modal').onclick=e=>{ if(e.target===$('modal'))close(); }; $('bFire').onclick=()=>{ $('modal').onclick=null; if(d.pro){ $('modal').hidden=true; $('mbox').className='box'; velvetOut('fired'); return; } toast(d.name+' is back to being a player. You are dealing again.'); state.dealer=null; state.dealerPass=state.night+3; save(); close(); }; SFX.pick(); $('modal').hidden=false; }
 function rivalEvent(){ const d=state.dealer; if(!d)return; state.rivalDone=true;
   const takes=CAST.filter(c=>state.met[c.id]&&c.id!==d.id&&(!GUESTS[c.id].via||true)).sort((a,b)=>GUESTS[a.id].tip-GUESTS[b.id].tip+(Math.random()-.5)*.4).slice(0,2), names=takes.map(c=>c.name).join(' and ');
   $('mbox').className='box';
