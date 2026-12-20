@@ -137,13 +137,21 @@ const Engine = (() => {
     for (let x = Math.round(0.12 * bw); x < Math.round(0.88 * bw); x++) { if (Math.min(lm[x], rm[x]) - bs[x] > thr) { let best = x, bp = 0; while (x < bw - 1 && Math.min(lm[x], rm[x]) - bs[x] > thr) { const p = Math.min(lm[x], rm[x]) - bs[x]; if (p > bp) { bp = p; best = x; } x++; } cuts.push(best); } }
     const edges = [0].concat(cuts, [bw]); let xa = 0, xb = bw; const al = Math.min(bw - 1, Math.max(0, sx - x0));
     for (let i = 0; i < edges.length - 1; i++) if (al >= edges[i] && al < edges[i + 1]) { xa = edges[i]; xb = edges[i + 1]; }
+    const top0 = top.slice(), bot0 = bot.slice();
     let ty = 1e9, by = -1, A = 0; const ia = cuts.length ? xa + 0.15 * (xb - xa) : xa, ib = cuts.length ? xb - 0.15 * (xb - xa) : xb; for (let x = xa; x < xb; x++) { if (top[x] < 0) continue; if (x >= ia && x < ib) { if (top[x] < ty) ty = top[x]; if (bot[x] > by) by = bot[x]; } }
     for (let x = xa; x < xb; x++) { if (top[x] < 0) continue; if (top[x] < ty) top[x] = ty; if (bot[x] > by) bot[x] = by; if (bot[x] >= top[x]) A += bot[x] - top[x] + 1; else top[x] = -1; }
     if (by < 0) return null; const sh = by - ty + 1;
     // row widths of the solid silhouette
     const rw = new Int32Array(sh), rl = new Int32Array(sh).fill(1e9), rr = new Int32Array(sh).fill(-1);
     for (let x = xa; x < xb; x++) { if (top[x] < 0) continue; for (let y = top[x]; y <= bot[x]; y++) { const k = y - ty; rw[k]++; if (x < rl[k]) rl[k] = x; if (x > rr[k]) rr[k] = x; } }
-    const medW = median(rw), body = []; for (let k = 0; k < sh; k++) if (rw[k] > 0.5 * medW) body.push(rw[k]); body.sort((x, y) => x - y); const D = body[Math.min(body.length - 1, Math.floor(0.85 * body.length))]; if (D < 12) return null;
+    const medW = median(rw), body = []; for (let k = 0; k < sh; k++) if (rw[k] > 0.5 * medW) body.push(rw[k]); body.sort((x, y) => x - y); let D = body[Math.min(body.length - 1, Math.floor(0.85 * body.length))]; if (D < 12) return null; const Down = D;
+    // touching stacks are made of the same chips, so they share one chip width: measure each neighbour's width the same way and use the middle value for all of them.
+    // (each stack's own width is unreliable where the split between stacks is rough, and a taller stack must never count lower than a shorter one beside it)
+    if (cuts.length) { const Ds = [D]; for (let i = 0; i < edges.length - 1; i++) { const a = edges[i], e = edges[i + 1]; if (a === xa) continue; const ja = a + 0.15 * (e - a), jb = e - 0.15 * (e - a); let t2 = 1e9, b2 = -1;
+        for (let x = a; x < e; x++) if (top0[x] >= 0 && x >= ja && x < jb) { if (top0[x] < t2) t2 = top0[x]; if (bot0[x] > b2) b2 = bot0[x]; } if (b2 < 0) continue; const h2 = b2 - t2 + 1, w2 = new Int32Array(h2);
+        for (let x = a; x < e; x++) { if (top0[x] < 0) continue; for (let y = Math.max(t2, top0[x]); y <= Math.min(b2, bot0[x]); y++) w2[y - t2]++; }
+        const m2 = median(w2), bd = []; for (let k = 0; k < h2; k++) if (w2[k] > 0.5 * m2) bd.push(w2[k]); bd.sort((x, y) => x - y); const D2 = bd.length ? bd[Math.min(bd.length - 1, Math.floor(0.85 * bd.length))] : 0; if (D2 >= 12 && h2 > 0.3 * sh) Ds.push(D2); }
+      Ds.sort((x, y) => x - y); D = Ds.length % 2 ? Ds[Ds.length >> 1] : Math.round((Ds[Ds.length / 2 - 1] + Ds[Ds.length / 2]) / 2); }
     // camera angle from how fast the silhouette widens at the round top and narrows at the round bottom
     const reach = (from, dir, f) => { for (let k = from, n = 0; k >= 0 && k < sh; k += dir, n++) if (rw[k] >= f * D) return n; return null; };
     const t6 = reach(0, 1, 0.6), t9 = reach(0, 1, 0.95), u6 = reach(sh - 1, -1, 0.6), u9 = reach(sh - 1, -1, 0.95);
@@ -160,7 +168,7 @@ const Engine = (() => {
         if (h >= 36 && h < 68 && s > 0.5) c.yellow++; else if (h >= 185 && h < 235 && s > 0.2 && v > 0.45) c.blue++; else if (h >= 120 && h < 185 && s > 0.25) c.green++; else if (h >= 235 && h < 300 && s > 0.08 && s < 0.45 && v > 0.45) c.lavender++; }
       let w = null; for (const key in c) if (c[key] >= 0.12 * rw[k] && (!w || c[key] > c[w])) w = key; if (!w) w = last; if (w) { rows[w]++; nrows++; last = w; } }
     const ox = [], ot = [], ob = []; for (let x = xa; x < xb; x++) if (top[x] >= 0) { ox.push(x0 + x); ot.push(top[x]); ob.push(bot[x]); }
-    return { ox, ot, ob, N, Na, Nh, D, q, qImg, bTop, bBot, A, sh, qFrom, Hs, cuts: cuts.length, touches, box: [x0 + xa, ty, x0 + xb, by], rows, nrows, fill: A / ((xb - xa) * sh) };
+    return { ox, ot, ob, N, Na, Nh, D, q, qImg, bTop, bBot, A, sh, qFrom, Hs, cuts: cuts.length, Down, touches, box: [x0 + xa, ty, x0 + xb, by], rows, nrows, fill: A / ((xb - xa) * sh) };
   }
   return { analyze, mask, close, open };
 })();
