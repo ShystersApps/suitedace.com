@@ -186,8 +186,10 @@ const Engine = (() => {
       for (let x = rl[k]; x <= rr[k]; x++) { const j = (y * W + x0 + x) * 4, [h, s, v] = hsv(d[j], d[j + 1], d[j + 2]);
         if (h >= 36 && h < 68 && s > 0.5) c.yellow++; else if (h >= 185 && h < 235 && s > 0.2 && v > 0.45) c.blue++; else if (h >= 120 && h < 185 && s > 0.25) c.green++; else if (h >= 235 && h < 300 && s > 0.08 && s < 0.45 && v > 0.45) c.lavender++; }
       let w = null; for (const key in c) if (c[key] >= 0.12 * rw[k] && (!w || c[key] > c[w])) w = key; if (!w) w = last; if (w) { rows[w]++; nrows++; last = w; } }
+    // texture: chip sides are striped (strong brightness changes from row to row), felt and sleeves are smooth
+    let tex = 0, tn = 0; for (let x = xa; x < xb; x += 2) { if (top[x] < 0) continue; for (let y = top[x]; y + 2 <= bot[x]; y += 2) { const j = (y * W + x0 + x) * 4, j2 = j + 2 * W * 4; tex += Math.abs(d[j] + 2 * d[j + 1] + d[j + 2] - d[j2] - 2 * d[j2 + 1] - d[j2 + 2]) / 4; tn++; } } tex = tn ? tex / tn : 0;
     const ox = [], ot = [], ob = []; for (let x = xa; x < xb; x++) if (top[x] >= 0) { ox.push(x0 + x); ot.push(top[x]); ob.push(bot[x]); }
-    return { ox, ot, ob, N, Na, Nh, D, q, qImg, bTop, bBot, A, sh, qFrom, Hs, cuts: cuts.length, Down, N3, m3, touches, box: [x0 + xa, ty, x0 + xb, by], rows, nrows, fill: A / ((xb - xa) * sh) };
+    return { ox, ot, ob, N, Na, Nh, D, q, qImg, bTop, bBot, A, sh, qFrom, Hs, cuts: cuts.length, Down, N3, m3, tex, touches, box: [x0 + xa, ty, x0 + xb, by], rows, nrows, fill: A / ((xb - xa) * sh) };
   }
   return { analyze, mask, close, open };
 })();
@@ -321,7 +323,7 @@ function step(img) {
   raw = bx ? Engine.analyze(img, Math.round((bx.x0 + bx.x1) / 2), Math.round((bx.y0 + bx.y1) / 2), { ratio: S.ratio, q: qFn(), cam: camFn(img.height), clip: bx.clip }) : Engine.analyze(img, ax, ay, { ratio: S.ratio, q: qFn(), cam: camFn(img.height) });
   if (raw) raw.boxed = !!bx;
   if (raw && raw.N3 != null && raw.N3 > 0.4) { raw.Nflat = raw.N; raw.N = raw.N3; raw.is3 = true; }
-  if (!raw || !(raw.N > 0.4) || raw.N > 80 || raw.nrows < 0.35 * Math.max(1, raw.Hs)) { hist = []; cur = null; return; }
+  if (!raw || !(raw.N > 0.4) || raw.N > 80 || raw.nrows < 0.35 * Math.max(1, raw.Hs) || raw.tex < 11 || (raw.box[2] - raw.box[0]) * (raw.box[3] - raw.box[1]) > 0.4 * img.width * img.height) { /* not a stack: no chip colours, too smooth (felt, sleeve, rail), or far too big */ hist = []; cur = null; return; }
   hist.push(raw.N); if (hist.length > 8) hist.shift();
   const med = hist.slice().sort((a, b) => a - b)[hist.length >> 1], full = S.full !== false && raw.cuts === 0 && med >= 18 && med <= 21.5, n = full ? 20 : Math.max(1, Math.round(med));
   let sd = 0; hist.forEach(v => sd += (v - med) * (v - med)); sd = Math.sqrt(sd / hist.length);
