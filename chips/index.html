@@ -94,6 +94,12 @@ const Engine = (() => {
   function mask(img) { const d = img.data, n = img.width * img.height, m = new Uint8Array(n);
     for (let i = 0, j = 0; i < n; i++, j += 4) { const [h, s, v] = hsv(d[j], d[j + 1], d[j + 2]);
       const dark = (v < 0.42 && s < 0.45) || v < 0.2, beige = (h >= 12 && h <= 45 && s > 0.08 && s < 0.40 && v > 0.5); m[i] = dark || beige ? 0 : 1; }
+    // the table also counts as background whatever the lighting: any dull colour that covers a big share of the frame (lit felt, rail, wall).
+    // chips are small and strongly coloured, so they never qualify.
+    const bins = new Int32Array(4096); for (let j = 0; j < n * 4; j += 4) bins[(d[j] >> 4) << 8 | (d[j + 1] >> 4) << 4 | d[j + 2] >> 4]++;
+    const big = new Uint8Array(4096), thr = 0.012 * n; for (let k = 0; k < 4096; k++) if (bins[k] > thr) { big[k] = 1; const r = k >> 8, g = (k >> 4) & 15, bl = k & 15;
+      if (r > 0) big[k - 256] |= 2; if (r < 15) big[k + 256] |= 2; if (g > 0) big[k - 16] |= 2; if (g < 15) big[k + 16] |= 2; if (bl > 0) big[k - 1] |= 2; if (bl < 15) big[k + 1] |= 2; }
+    for (let i = 0, j = 0; i < n; i++, j += 4) { if (!m[i]) continue; const r = d[j], g = d[j + 1], bl = d[j + 2]; if (!big[(r >> 4) << 8 | (g >> 4) << 4 | bl >> 4]) continue; const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); if (mx && (mx - mn) / mx < 0.38 && mx < 235) m[i] = 0; }
     return m; }
   function boxCount(m, W, H, r) { const I = new Int32Array((W + 1) * (H + 1));
     for (let y = 0; y < H; y++) { let run = 0; for (let x = 0; x < W; x++) { run += m[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + run; } }
@@ -116,6 +122,7 @@ const Engine = (() => {
 
   function analyze(img, ax, ay, opts) {
     const W = img.width, H = img.height, m = open(close(mask(img), W, H, 2), W, H, 3);
+    if (opts.clip) { const [c0, c1, c2, c3] = opts.clip; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < c0 || x > c2 || y < c1 || y > c3) m[y * W + x] = 0; } // keep only the box Claude drew around this stack
     // nearest marked pixel to the aim point
     let sx = -1, sy = -1; const R0 = Math.round(0.04 * Math.max(W, H));
     for (let r = 0; r <= R0 && sx < 0; r++) for (let dy = -r; dy <= r && sx < 0; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = ax + dx, y = ay + dy; if (x >= 0 && y >= 0 && x < W && y < H && m[y * W + x]) { sx = x; sy = y; break; } }
@@ -232,32 +239,57 @@ function aiCrop() { // the stack plus a margin, from the full-resolution frame, 
 function aiFacts() { const mix = Object.keys(cur.mix).map(k => k + ' ' + cur.mix[k]).join(', ');
   return 'Script measurements for the centre stack:\n- measured count ' + cur.exact.toFixed(1) + ' chips (shown to the dealer as ' + cur.n + (cur.full ? ', rounded by the full-stack rule' : '') + '), script confidence ' + cur.conf + '%\n- camera angle: ' + (cur.qFrom === 'tilt' ? cur.el + ' degrees above the table plane, from the phone tilt sensor' : 'unknown, guessed as ' + cur.el + ' degrees, so the measured count may be off by several chips') +
     '\n- silhouette ' + Math.round(raw.D) + ' px wide and ' + Math.round(raw.sh) + ' px tall in a ' + work.width + ' x ' + work.height + ' frame\n- colours seen on the side: ' + mix +
-    '\n- ' + (raw.cuts ? 'the script thinks ' + (raw.cuts + 1) + ' stacks are touching here and measured only the one under the crosshair' : 'the script saw one stack, no touching neighbour') + (raw.touches ? '\n- the shape runs off the edge of the frame, so the measurement is unreliable' : '') +
+    '\n- ' + (raw.cuts ? 'the script thinks ' + (raw.cuts + 1) + ' stacks are touching here and measured only the one under the crosshair' : 'the script saw one stack, no touching neighbour') + (raw.boxed ? '\n- the stack was first boxed by you in a wider photo, and the script measured only inside that box' : '') + (raw.touches ? '\n- the shape runs off the edge of the frame, so the measurement is unreliable' : '') +
     '\n\nCount the chips in the centre stack.'; }
-async function askClaude(s) { AI.busy = true; AI.err = ''; s.sent++; AI.stamps.push(Date.now()); let body;
-  try { body = JSON.stringify({ model: AI_MODEL, max_tokens: 2000, system: AI_SYS, output_config: { effort: 'low', format: { type: 'json_schema', schema: AI_SCHEMA } },
-      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: aiCrop() } }, { type: 'text', text: aiFacts() }] }] }); } catch (e) { AI.busy = false; AI.err = 'could not grab the picture'; return; }
+async function aiPost(system, schema, content) { // one call to Claude; returns the parsed answer, or null with AI.err set
+  const body = JSON.stringify({ model: AI_MODEL, max_tokens: 2000, system, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content }] });
   try { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
     const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, body, headers: { 'content-type': 'application/json', 'x-api-key': AI.key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' } }); clearTimeout(to);
     let j = null; try { j = await res.json(); } catch (e) {}
     if (!res.ok) { const why = j && j.error && j.error.message ? String(j.error.message).slice(0, 90) : 'error ' + res.status;
       if (res.status === 401 || res.status === 403) { AI.bad = true; AI.err = 'key was not accepted, check it in Settings'; }
       else if (res.status === 429 || res.status === 529) { AI.wait = Date.now() + 15000; AI.err = 'busy, trying again shortly'; }
-      else { AI.wait = Date.now() + 8000; AI.err = why; } return; }
+      else { AI.wait = Date.now() + 8000; AI.err = why; } return null; }
     AI.calls++; if (j.usage) { AI.tin += (j.usage.input_tokens || 0) + (j.usage.cache_read_input_tokens || 0) + (j.usage.cache_creation_input_tokens || 0); AI.tout += j.usage.output_tokens || 0; }
-    if (j.stop_reason === 'refusal') { AI.err = 'declined this picture'; return; }
-    if (j.stop_reason === 'max_tokens') { AI.err = 'answer was cut short'; return; }
-    const tb = (j.content || []).find(b => b.type === 'text'), a = tb ? JSON.parse(tb.text) : null;
-    if (!a || !(a.count >= 0) || a.count > 200) { AI.err = 'unreadable answer'; return; }
+    if (j.stop_reason === 'refusal') { AI.err = 'declined this picture'; AI.wait = Date.now() + 8000; return null; }
+    if (j.stop_reason === 'max_tokens') { AI.err = 'answer was cut short'; return null; }
+    const tb = (j.content || []).find(b => b.type === 'text'); return tb ? JSON.parse(tb.text) : null;
+  } catch (e) { AI.wait = Date.now() + 6000; AI.err = e && e.name === 'AbortError' ? 'took too long' : 'no connection to Claude'; return null; } }
+async function askClaude(s) { AI.busy = true; AI.err = ''; s.sent++; AI.stamps.push(Date.now());
+  try { let content; try { content = [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: aiCrop() } }, { type: 'text', text: aiFacts() }]; } catch (e) { AI.err = 'could not grab the picture'; return; }
+    const a = await aiPost(AI_SYS, AI_SCHEMA, content); if (!a) return; if (!(a.count >= 0) || a.count > 200) { AI.err = 'unreadable answer'; return; }
     const mix = {}; ['lavender', 'blue', 'yellow', 'green', 'black'].forEach(k => { if (a[k] > 0) mix[k] = Math.round(a[k]); });
     s.reads.push({ n: Math.round(a.count), low: Math.round(a.low), high: Math.round(a.high), conf: Math.min(99, Math.max(1, Math.round(a.confidence))), mix, note: String(a.note || '').slice(0, 140) });
-  } catch (e) { AI.wait = Date.now() + 6000; AI.err = e && e.name === 'AbortError' ? 'took too long' : 'no connection to Claude'; }
-  finally { AI.busy = false; s.last = performance.now(); } }
+  } finally { AI.busy = false; s.last = performance.now(); } }
+
+/* ---- step 1: Claude finds the stacks. When the view has been still for a second, the whole frame (small) goes to Claude, which
+   answers with one box per stack. The script then measures inside each box only, so the felt, sleeves, bottles and the stack next
+   door cannot leak into the shape. Boxes are dropped as soon as the view moves. ---- */
+const FIND = { boxes: null, thumb: null, prev: null, still0: 0, fresh: false, busy: false, tries: 0 };
+const FIND_SYS = `You look at one photo of a poker table and mark every stack of poker chips. A stack is two or more chips standing on top of each other. Give one tight box per stack, covering the whole stack from the far edge of its top chip to the front edge of its bottom chip and from its left side to its right side. Stacks that touch each other get one box each, split where they meet. Do not box single chips lying flat, chips lying in a dealer rack, cards, cups, phones or hands. Coordinates are pixels in the photo as you see it, with 0,0 at the top left. List at most 12 stacks, the ones nearest the camera first. If there are no stacks, return an empty list.`;
+const FIND_SCHEMA = { type: 'object', additionalProperties: false, required: ['stacks'], properties: { stacks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['x0', 'y0', 'x1', 'y1'], properties: { x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' } } } } } };
+function thumbOf(img) { const t = new Uint8Array(192), W = img.width, H = img.height, d = img.data; for (let r = 0; r < 16; r++) for (let c = 0; c < 12; c++) { const x = Math.min(W - 2, Math.round((c + 0.5) * W / 12)), y = Math.min(H - 2, Math.round((r + 0.5) * H / 16)); let s2 = 0;
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const j = ((y + dy) * W + x + dx) * 4; s2 += d[j] + 2 * d[j + 1] + d[j + 2]; } t[r * 12 + c] = s2 >> 4; } return t; }
+const thumbDiff = (a, b) => { let s2 = 0; for (let i = 0; i < 192; i++) s2 += Math.abs(a[i] - b[i]); return s2 / 192; };
+function findTick(img) { // called on every measured frame, before the stack is measured
+  if (!AI.key || AI.bad || S.ai === false) { FIND.boxes = null; return; } const now = performance.now(), t = thumbOf(img);
+  if (FIND.boxes && thumbDiff(t, FIND.thumb) > 14) { FIND.boxes = null; FIND.tries = 0; } // the view moved: the boxes no longer fit
+  if (!FIND.prev || thumbDiff(t, FIND.prev) > 7) FIND.still0 = now; FIND.prev = t;
+  if (FIND.boxes || FIND.busy || AI.busy || now - FIND.still0 < (still || frozen ? 300 : 900) || Date.now() < AI.wait || FIND.tries >= 2) return;
+  AI.stamps = AI.stamps.filter(x => Date.now() - x < 60000); if (AI.stamps.length >= 20) return;
+  FIND.busy = true; FIND.tries++; AI.stamps.push(Date.now()); const W = img.width, H = img.height; let data; try { data = work.toDataURL('image/jpeg', 0.8).split(',')[1]; } catch (e) { FIND.busy = false; return; }
+  aiPost(FIND_SYS, FIND_SCHEMA, [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: 'The photo is ' + W + ' by ' + H + ' pixels. Mark the chip stacks.' }]).then(a => { FIND.busy = false;
+    if (!a || !Array.isArray(a.stacks)) return; if (FIND.prev && thumbDiff(FIND.prev, t) > 14) { FIND.tries = 0; return; } // moved while Claude was looking
+    FIND.boxes = a.stacks.slice(0, 12).map(b => { const x0 = Math.max(0, Math.min(b.x0, b.x1)), x1 = Math.min(W - 1, Math.max(b.x0, b.x1)), y0 = Math.max(0, Math.min(b.y0, b.y1)), y1 = Math.min(H - 1, Math.max(b.y0, b.y1)), mx = 0.07 * (x1 - x0) + 2, my = 0.07 * (y1 - y0) + 2;
+      return { x0, y0, x1, y1, clip: [Math.max(0, Math.round(x0 - mx)), Math.max(0, Math.round(y0 - my)), Math.min(W - 1, Math.round(x1 + mx)), Math.min(H - 1, Math.round(y1 + my))], n: null }; }).filter(b => b.x1 - b.x0 >= 10 && b.y1 - b.y0 >= 8);
+    FIND.thumb = t; FIND.fresh = true; if (still || frozen) { hist = []; if (still) runStill(); } }); }
+function boxAt(x, y) { if (!FIND.boxes) return null; let best = null, bd = 1e9; for (const b of FIND.boxes) { const [c0, c1, c2, c3] = b.clip; if (x < c0 || x > c2 || y < c1 || y > c3) continue; const d2 = Math.hypot(x - (b.x0 + b.x1) / 2, y - (b.y0 + b.y1) / 2); if (d2 < bd) { bd = d2; best = b; } } return best; }
 function aiTick() { const now = performance.now(); if (!AI.key || AI.bad || S.ai === false) { AI.sess = null; return; }
   if (!cur) { if (AI.sess && now - AI.sess.seen > 1200) AI.sess = null; return; }
   const cx = (cur.box[0] + cur.box[2]) / 2 / work.width, cy = (cur.box[1] + cur.box[3]) / 2 / work.height, w = (cur.box[2] - cur.box[0]) / work.width, s = AI.sess;
   if (!s || Math.hypot(cx - s.cx, cy - s.cy) > Math.max(0.08, 0.6 * w)) { AI.sess = { cx, cy, t0: now, seen: now, reads: [], sent: 0, last: 0 }; AI.err = ''; return; }
   s.seen = now; s.cx += (cx - s.cx) * 0.2; s.cy += (cy - s.cy) * 0.2; const fixed = !!still || frozen;
+  if (FIND.busy || (!FIND.boxes && FIND.tries < 2 && now - s.t0 < 4000)) return; // let Claude box the stacks first
   if (AI.busy || s.sent >= (fixed ? 1 : 4) || now - s.t0 < 1500 || (s.sent && now - s.last < 700) || Date.now() < AI.wait || (!fixed && hist.length < 6)) return;
   AI.stamps = AI.stamps.filter(t => Date.now() - t < 60000); if (AI.stamps.length >= 20) { AI.err = 'paused, 20 reads in the last minute'; return; }
   askClaude(s); }
@@ -269,7 +301,7 @@ function best() { if (!cur) return null; const s = AI.sess, rs = s ? s.reads : [
   let conf = rs.reduce((a, r) => a + r.conf, 0) / rs.length; if (rs.length > 1) conf += same.length === rs.length ? 6 : -rs.reduce((a, r) => a + (Math.abs(r.n - n) > 1 ? 6 : r.n !== n ? 2 : 0), 0); if (Math.abs(n - cur.exact) <= 1.5) conf += 4; conf = Math.round(Math.min(97, Math.max(5, conf)));
   let value = 0; for (const k in pick.mix) value += pick.mix[k] * (S.values[k] || 0);
   return { n, conf, mix: pick.mix, value, ai: rs.length, low: Math.min(...rs.map(r => r.low)), high: Math.max(...rs.map(r => r.high)), note: pick.note }; }
-function aiLine() { if (!AI.key || S.ai === false) return ''; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : '';
+function aiLine() { if (!AI.key || S.ai === false) return ''; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (FIND.busy) return 'Claude is finding the stacks...'; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : FIND.boxes ? 'Claude found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + (FIND.boxes.length ? ', aim at one' : '') : '';
   if (s.reads.length) { const b = best(); return 'Claude ' + b.n + (b.low < b.high ? ' (' + b.low + ' to ' + b.high + ')' : '') + ' · ' + s.reads.length + (s.reads.length === 1 ? ' read' : ' reads') + (AI.busy ? ', refining' : '') + ' · measured ' + cur.exact.toFixed(1); }
   if (AI.busy) return 'Claude is counting...'; if (AI.err) return 'Claude: ' + AI.err; return 'hold steady, Claude starts in a moment'; }
 
@@ -284,7 +316,10 @@ function grab(src, sw, sh) { scale = Math.min(1, 640 / Math.max(sw, sh)); work.w
 function mixOf(r, n) { const out = {}; if (!r.nrows) return { yellow: n }; let left = n, keys = Object.keys(r.rows).filter(k => r.rows[k] > 0).sort((a, b) => r.rows[b] - r.rows[a]);
   keys.forEach((k, i) => { const c = i === keys.length - 1 ? left : Math.min(left, Math.round(n * r.rows[k] / r.nrows)); if (c > 0) out[k] = c; left -= c; }); return out; }
 function step(img) {
-  raw = Engine.analyze(img, Math.round(aim.x * img.width), Math.round(aim.y * img.height), { ratio: S.ratio, q: qFn(), cam: camFn(img.height) });
+  findTick(img); const ax = Math.round(aim.x * img.width), ay = Math.round(aim.y * img.height), bx = boxAt(ax, ay);
+  if (FIND.fresh && FIND.boxes) { FIND.fresh = false; for (const b of FIND.boxes) { const r = Engine.analyze(img, Math.round((b.x0 + b.x1) / 2), Math.round((b.y0 + b.y1) / 2), { ratio: S.ratio, q: qFn(), cam: camFn(img.height), clip: b.clip }); b.n = r && r.N > 0.4 && r.N < 80 ? Math.max(1, Math.round(r.N3 != null && r.N3 > 0.4 ? r.N3 : r.N)) : null; } }
+  raw = bx ? Engine.analyze(img, Math.round((bx.x0 + bx.x1) / 2), Math.round((bx.y0 + bx.y1) / 2), { ratio: S.ratio, q: qFn(), cam: camFn(img.height), clip: bx.clip }) : Engine.analyze(img, ax, ay, { ratio: S.ratio, q: qFn(), cam: camFn(img.height) });
+  if (raw) raw.boxed = !!bx;
   if (raw && raw.N3 != null && raw.N3 > 0.4) { raw.Nflat = raw.N; raw.N = raw.N3; raw.is3 = true; }
   if (!raw || !(raw.N > 0.4) || raw.N > 80 || raw.nrows < 0.35 * Math.max(1, raw.Hs)) { hist = []; cur = null; return; }
   hist.push(raw.N); if (hist.length > 8) hist.shift();
@@ -301,6 +336,8 @@ function drawOverlay() { const B = best(), al = aiLine(), k = view.width / work.
     ctx.globalAlpha = 0.28; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, view.width / 200); ctx.stroke(); ctx.lineWidth = Math.max(2, view.width / 320);
     const [bx0, by0, bx1] = cur.box, fs = Math.max(22, view.width / 14), label = String(B.n); ctx.font = '700 ' + fs + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; const lx = (bx0 + bx1) / 2 * k, ly = Math.max(fs + 4, by0 * k - 8);
     ctx.lineWidth = fs / 6; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(label, lx, ly); ctx.fillStyle = c; ctx.fillText(label, lx, ly); ctx.lineWidth = Math.max(2, view.width / 320); }
+  if (FIND.boxes) { ctx.save(); ctx.strokeStyle = 'rgba(159,208,255,.9)'; ctx.lineWidth = Math.max(2, view.width / 360); ctx.setLineDash([view.width / 60, view.width / 90]); const fs2 = Math.max(16, view.width / 24); ctx.font = '700 ' + fs2 + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    for (const b of FIND.boxes) { ctx.strokeRect(b.x0 * k, b.y0 * k, (b.x1 - b.x0) * k, (b.y1 - b.y0) * k); const inAim = cur && cur.box && Math.abs((cur.box[0] + cur.box[2]) / 2 - (b.x0 + b.x1) / 2) < (b.x1 - b.x0) / 2; if (b.n != null && !inAim) { const lx = (b.x0 + b.x1) / 2 * k, ly = Math.max(fs2 + 2, b.y0 * k - 4); ctx.setLineDash([]); ctx.lineWidth = fs2 / 6; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(String(b.n), lx, ly); ctx.fillStyle = '#9fd0ff'; ctx.fillText(String(b.n), lx, ly); ctx.strokeStyle = 'rgba(159,208,255,.9)'; ctx.lineWidth = Math.max(2, view.width / 360); ctx.setLineDash([view.width / 60, view.width / 90]); } } ctx.restore(); }
   ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(ax, ay, r, 0, 7); ctx.moveTo(ax - r * 1.6, ay); ctx.lineTo(ax - r * 0.4, ay); ctx.moveTo(ax + r * 0.4, ay); ctx.lineTo(ax + r * 1.6, ay); ctx.moveTo(ax, ay - r * 1.6); ctx.lineTo(ax, ay - r * 0.4); ctx.moveTo(ax, ay + r * 0.4); ctx.lineTo(ax, ay + r * 1.6); ctx.stroke();
   // heads-up display: big count, confidence and running total, drawn on the video itself
   const w = view.width, u = w / 100, px = 2.5 * u, py = 2.5 * u, pw = (al ? 62 : 50) * u, tn = tally.reduce((a, t) => a + t.n, 0), tv = tally.reduce((a, t) => a + t.value, 0), ph = ((tally.length ? 33 : 26) + (al ? 6.5 : 0)) * u;
@@ -346,7 +383,7 @@ async function startCam() { if (!navigator.mediaDevices || !navigator.mediaDevic
     if (cap.torch) { let on = false; $('bTorch').hidden = false; $('bTorch').onclick = async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('bTorch').classList.toggle('on', on); } catch (e) {} }; } } catch (e) {} }
 startCam().catch(() => { noCam = 'Live camera is not available here. Tap Photo, then tap the stack in the picture.'; say(noCam); });
 requestAnimationFrame(loop);
-setInterval(() => { if ((still || frozen) && AI.key && S.ai !== false) { const src = still ? still.img : video; ctx.drawImage(src, 0, 0, view.width, view.height); drawOverlay(); showRead(); } }, 400);
+setInterval(() => { if (!AI.key || S.ai === false) return; if (still) { ctx.drawImage(still.img, 0, 0, still.w, still.h); step(grab(still.img, still.w, still.h)); drawOverlay(); showRead(); } else if (frozen) { ctx.drawImage(video, 0, 0, view.width, view.height); drawOverlay(); showRead(); } }, 400);
 
 function drawSettings() { $('oAi').checked = S.ai !== false; $('keyNow').textContent = AI.key ? (AI.bad ? 'Saved key was not accepted' : 'Key saved on this phone') : 'No key saved'; $('bKeyDel').hidden = !AI.key;
   $('aiUse').textContent = AI.calls ? AI.calls + ' Claude reads since this page opened, ' + AI.tin.toLocaleString() + ' tokens in and ' + AI.tout.toLocaleString() + ' out, about $' + ((AI.tin * AI_IN + AI.tout * AI_OUT) / 1e6).toFixed(4) + ' at list price' : 'No Claude reads yet since this page opened';
