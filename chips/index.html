@@ -94,6 +94,12 @@ const Engine = (() => {
   function mask(img) { const d = img.data, n = img.width * img.height, m = new Uint8Array(n);
     for (let i = 0, j = 0; i < n; i++, j += 4) { const [h, s, v] = hsv(d[j], d[j + 1], d[j + 2]);
       const dark = (v < 0.42 && s < 0.45) || v < 0.2, beige = (h >= 12 && h <= 45 && s > 0.08 && s < 0.40 && v > 0.5); m[i] = dark || beige ? 0 : 1; }
+    // the table also counts as background whatever the lighting: any dull colour that covers a big share of the frame (lit felt, rail, wall).
+    // chips are small and strongly coloured, so they never qualify.
+    const bins = new Int32Array(4096); for (let j = 0; j < n * 4; j += 4) bins[(d[j] >> 4) << 8 | (d[j + 1] >> 4) << 4 | d[j + 2] >> 4]++;
+    const big = new Uint8Array(4096), thr = 0.012 * n; for (let k = 0; k < 4096; k++) if (bins[k] > thr) { big[k] = 1; const r = k >> 8, g = (k >> 4) & 15, bl = k & 15;
+      if (r > 0) big[k - 256] |= 2; if (r < 15) big[k + 256] |= 2; if (g > 0) big[k - 16] |= 2; if (g < 15) big[k + 16] |= 2; if (bl > 0) big[k - 1] |= 2; if (bl < 15) big[k + 1] |= 2; }
+    for (let i = 0, j = 0; i < n; i++, j += 4) { if (!m[i]) continue; const r = d[j], g = d[j + 1], bl = d[j + 2]; if (!big[(r >> 4) << 8 | (g >> 4) << 4 | bl >> 4]) continue; const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); if (mx && (mx - mn) / mx < 0.38 && mx < 235) m[i] = 0; }
     return m; }
   function boxCount(m, W, H, r) { const I = new Int32Array((W + 1) * (H + 1));
     for (let y = 0; y < H; y++) { let run = 0; for (let x = 0; x < W; x++) { run += m[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + run; } }
