@@ -203,10 +203,10 @@ const ChipEngine = (() => {
   function colorName(r, g, b) {
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), v = mx / 255, s = mx ? (mx - mn) / mx : 0;
     if (v < 0.2) return 'black';
-    if (s < 0.22) return v > 0.5 ? 'white' : 'black';
-    let h; const dl = mx - mn;
+    let h; const dl = mx - mn || 1;
     if (mx === r) h = ((g - b) / dl) % 6; else if (mx === g) h = (b - r) / dl + 2; else h = (r - g) / dl + 4;
     h = (h * 60 + 360) % 360;
+    if (s < 0.22) { if (s > 0.09 && v > 0.35 && h >= 225 && h < 310) return 'purple'; /* lavender */ return v > 0.5 ? 'white' : 'black'; }
     if (h < 15 || h >= 340) return 'red';
     if (h < 40) return 'orange';
     if (h < 70) return 'yellow';
@@ -289,10 +289,10 @@ const view = $('view'), ctx = view.getContext('2d');
 const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
 const video = document.createElement('video'); video.playsInline = true; video.muted = true;
 const DEFAULTS = { bias: { stack: 0, rack: 0 }, lines: true, value: true,
-  values: { white: 1, red: 5, blue: 10, green: 25, black: 100, purple: 500, yellow: 1000, orange: 50, pink: 2.5 } };
+  values: { purple: 0.25, blue: 1, yellow: 5, green: 25, black: 100, white: 0, red: 0, orange: 0, pink: 0 } };
 let S = JSON.parse(JSON.stringify(DEFAULTS));
-try { const j = JSON.parse(localStorage.getItem('chipcounter.v1') || 'null'); if (j) S = Object.assign(S, j, { bias: Object.assign(S.bias, j.bias), values: Object.assign(S.values, j.values) }); } catch (e) {}
-const save = () => { try { localStorage.setItem('chipcounter.v1', JSON.stringify(S)); } catch (e) {} };
+try { const j = JSON.parse(localStorage.getItem('chipcounter.v2') || 'null'); if (j) S = Object.assign(S, j, { bias: Object.assign(S.bias, j.bias), values: Object.assign(S.values, j.values) }); } catch (e) {}
+const save = () => { try { localStorage.setItem('chipcounter.v2', JSON.stringify(S)); } catch (e) {} };
 
 let mode = 'stacks', frozen = false, live = false, still = null, tracks = [], shown = [], scale = 1, lastRun = 0, track = null;
 const say = t => { $('msg').textContent = t; };
