@@ -187,7 +187,7 @@ function mixOf(r, n) { const out = {}; if (!r.nrows) return { yellow: n }; let l
   keys.forEach((k, i) => { const c = i === keys.length - 1 ? left : Math.min(left, Math.round(n * r.rows[k] / r.nrows)); if (c > 0) out[k] = c; left -= c; }); return out; }
 function step(img) {
   raw = Engine.analyze(img, Math.round(aim.x * img.width), Math.round(aim.y * img.height), { ratio: S.ratio, q: qFn() });
-  if (!raw || !(raw.N > 0.4) || raw.N > 80) { hist = []; cur = null; return; }
+  if (!raw || !(raw.N > 0.4) || raw.N > 80 || raw.nrows < 0.35 * Math.max(1, raw.Hs)) { hist = []; cur = null; return; }
   hist.push(raw.N); if (hist.length > 8) hist.shift();
   const med = hist.slice().sort((a, b) => a - b)[hist.length >> 1], full = S.full !== false && raw.cuts === 0 && med >= 18 && med <= 21.5, n = full ? 20 : Math.max(1, Math.round(med));
   let sd = 0; hist.forEach(v => sd += (v - med) * (v - med)); sd = Math.sqrt(sd / hist.length);
@@ -232,7 +232,10 @@ $('bFreeze').onclick = () => { if (still) { still = null; frozen = false; hist =
 $('bAdd').onclick = () => { if (!cur) { say('Nothing in the crosshair to add.'); setTimeout(() => say(''), 1500); return; } tally.push({ n: cur.n, mix: cur.mix, value: cur.value, conf: cur.conf }); showTally(); if (still) runStill(); };
 $('bClear').onclick = () => { tally = []; showTally(); if (still) runStill(); };
 $('bSave').onclick = () => { const src = still ? still.img : video, w = still ? still.w : video.videoWidth, h = still ? still.h : video.videoHeight; if (!w) return; const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h);
-  c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'chips-' + Date.now() + (!still && upright() && pitch != null ? '-tilt' + Math.round(pitch) + '-z' + zoom : still && still.pitch != null ? '-tilt' + Math.round(still.pitch) + '-z' + (still.zoom || 1) : '') + '.jpg'; document.body.append(a); a.click(); a.remove(); say('Frame saved to Downloads.'); setTimeout(() => say(''), 1500); }, 'image/jpeg', 0.92); };
+  const base = 'chips-' + Date.now(), tag = !still && upright() && pitch != null ? '-tilt' + Math.round(pitch) + '-z' + zoom : still && still.pitch != null ? '-tilt' + Math.round(still.pitch) + '-z' + (still.zoom || 1) : '';
+  const dl = (b, name) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove(); };
+  view.toBlob(b => dl(b, base + '-overlay' + (cur ? '-read' + cur.n : '-noread') + '.jpg'), 'image/jpeg', 0.9); // what you saw, with the highlight and count
+  setTimeout(() => c.toBlob(b => { dl(b, base + tag + '.jpg'); say('Saved 2 pictures to Downloads: the clean frame and the overlay.'); setTimeout(() => say(''), 2200); }, 'image/jpeg', 0.92), 500); };
 
 let noCam = '';
 async function startCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
