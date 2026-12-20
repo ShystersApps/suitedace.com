@@ -261,11 +261,11 @@ async function aiPost(system, schema, content) { // one call to Claude; returns 
     if (j.stop_reason === 'max_tokens') { AI.err = 'answer was cut short'; return null; }
     const tb = (j.content || []).find(b => b.type === 'text'); return tb ? JSON.parse(tb.text) : null;
   } catch (e) { AI.wait = Date.now() + 6000; AI.err = e && e.name === 'AbortError' ? 'took too long' : 'no connection to Claude'; return null; } }
-async function askClaude(s) { AI.busy = true; AI.err = ''; s.sent++; AI.stamps.push(Date.now());
+async function askClaude(s) { AI.busy = true; AI.err = ''; s.sent++; const gen = s.gen || 0; if (raw && !raw.boxed) s.pre = cur.exact; AI.stamps.push(Date.now());
   try { let content; try { content = [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: aiCrop() } }, { type: 'text', text: aiFacts() }]; } catch (e) { AI.err = 'could not grab the picture'; return; }
     const a = await aiPost(AI_SYS, AI_SCHEMA, content); if (!a) return; if (!(a.count >= 0) || a.count > 200) { AI.err = 'unreadable answer'; return; }
     const mix = {}; ['lavender', 'blue', 'yellow', 'green', 'black'].forEach(k => { if (a[k] > 0) mix[k] = Math.round(a[k]); });
-    s.reads.push({ n: Math.round(a.count), low: Math.round(a.low), high: Math.round(a.high), conf: Math.min(99, Math.max(1, Math.round(a.confidence))), mix, note: String(a.note || '').slice(0, 140) });
+    if ((s.gen || 0) !== gen) return; s.reads.push({ n: Math.round(a.count), low: Math.round(a.low), high: Math.round(a.high), conf: Math.min(99, Math.max(1, Math.round(a.confidence))), mix, note: String(a.note || '').slice(0, 140) });
   } finally { AI.busy = false; s.last = performance.now(); } }
 
 /* ---- step 1: Claude finds the stacks. When the view has been still for a second, the whole frame (small) goes to Claude, which
@@ -300,12 +300,14 @@ function localBoxes(raw, W, H) { // keep confident boxes, drop duplicates and bo
 function setBoxes(list, W, H, t) { FIND.boxes = list.map(b => { const x0 = Math.max(0, Math.min(b.x0, b.x1)), x1 = Math.min(W - 1, Math.max(b.x0, b.x1)), y0 = Math.max(0, Math.min(b.y0, b.y1)), y1 = Math.min(H - 1, Math.max(b.y0, b.y1)), mx = 0.07 * (x1 - x0) + 2, my = 0.07 * (y1 - y0) + 2;
       return { x0, y0, x1, y1, clip: [Math.max(0, Math.round(x0 - mx)), Math.max(0, Math.round(y0 - my)), Math.min(W - 1, Math.round(x1 + mx)), Math.min(H - 1, Math.round(y1 + my))], n: null }; }).filter(b => b.x1 - b.x0 >= 10 && b.y1 - b.y0 >= 8);
     FIND.thumb = t; FIND.fresh = true; if (still || frozen) { hist = []; if (still) runStill(); } }
+/* one clean-looking stack already outlined by the script: Claude starts counting at once, while the stacks are still being boxed */
+const cleanRead = () => !!(cur && raw && raw.cuts === 0 && !raw.touches && raw.N >= 5 && raw.D >= 28);
 const useLocal = () => S.local === true && LOCAL.ready, useClaude = () => !!AI.key && !AI.bad && S.ai !== false;
 function findTick(img) { // called on every measured frame, before the stack is measured
   if (!useLocal() && !useClaude()) { FIND.boxes = null; return; } const now = performance.now(), t = thumbOf(img);
   if (FIND.boxes && thumbDiff(t, FIND.thumb) > 14) { FIND.boxes = null; FIND.tries = 0; } // the view moved: the boxes no longer fit
   if (!FIND.prev || thumbDiff(t, FIND.prev) > 7) FIND.still0 = now; FIND.prev = t;
-  if (FIND.boxes || FIND.busy || AI.busy || now - FIND.still0 < (still || frozen ? 300 : 900) || Date.now() < AI.wait || FIND.tries >= 2) return;
+  if (FIND.boxes || FIND.busy || now - FIND.still0 < (still || frozen ? 300 : 900) || Date.now() < AI.wait || FIND.tries >= 2) return;
   const W = img.width, H = img.height;
   if (useLocal()) { FIND.busy = true; FIND.tries++; FIND.by = 'phone'; LOCAL.cb = r => { FIND.busy = false; if (!r) return; if (FIND.prev && thumbDiff(FIND.prev, t) > 14) { FIND.tries = 0; return; } setBoxes(localBoxes(r, W, H), W, H, t); }; LOCAL.w.postMessage({ type: 'find', id: now, url: work.toDataURL('image/jpeg', 0.85) }); return; }
   AI.stamps = AI.stamps.filter(x => Date.now() - x < 60000); if (AI.stamps.length >= 20) return;
@@ -319,8 +321,9 @@ function aiTick() { const now = performance.now(); if (!AI.key || AI.bad || S.ai
   const cx = (cur.box[0] + cur.box[2]) / 2 / work.width, cy = (cur.box[1] + cur.box[3]) / 2 / work.height, w = (cur.box[2] - cur.box[0]) / work.width, s = AI.sess;
   if (!s || Math.hypot(cx - s.cx, cy - s.cy) > Math.max(0.08, 0.6 * w)) { AI.sess = { cx, cy, t0: now, seen: now, reads: [], sent: 0, last: 0 }; AI.err = ''; return; }
   s.seen = now; s.cx += (cx - s.cx) * 0.2; s.cy += (cy - s.cy) * 0.2; const fixed = !!still || frozen;
-  if (FIND.busy || (!FIND.boxes && FIND.tries < 2 && now - s.t0 < 4000)) return; // let Claude box the stacks first
-  if (AI.busy || s.sent >= (fixed ? 1 : 4) || now - s.t0 < 1500 || (s.sent && now - s.last < 700) || Date.now() < AI.wait || (!fixed && hist.length < 6)) return;
+  if (s.pre != null && raw && raw.boxed) { if (Math.abs(cur.exact - s.pre) > 1.5) { s.reads = []; s.sent = 0; s.gen = (s.gen || 0) + 1; } s.pre = null; } /* the box changed the measurement: the early answer was about a different shape, ask again */
+  const clean = cleanRead(); if (!clean && (FIND.busy || (!FIND.boxes && FIND.tries < 2 && now - s.t0 < 4000))) return; /* a messy view: let the stacks be boxed first */
+  if (AI.busy || s.sent >= (fixed ? 1 : 4) || now - s.t0 < (clean ? 600 : 1200) || (s.sent && now - s.last < 700) || Date.now() < AI.wait || (!fixed && hist.length < 4)) return;
   AI.stamps = AI.stamps.filter(t => Date.now() - t < 60000); if (AI.stamps.length >= 20) { AI.err = 'paused, 20 reads in the last minute'; return; }
   askClaude(s); }
 setInterval(aiTick, 250);
@@ -331,7 +334,7 @@ function best() { if (!cur) return null; const s = AI.sess, rs = s ? s.reads : [
   let conf = rs.reduce((a, r) => a + r.conf, 0) / rs.length; if (rs.length > 1) conf += same.length === rs.length ? 6 : -rs.reduce((a, r) => a + (Math.abs(r.n - n) > 1 ? 6 : r.n !== n ? 2 : 0), 0); if (Math.abs(n - cur.exact) <= 1.5) conf += 4; conf = Math.round(Math.min(97, Math.max(5, conf)));
   let value = 0; for (const k in pick.mix) value += pick.mix[k] * (S.values[k] || 0);
   return { n, conf, mix: pick.mix, value, ai: rs.length, low: Math.min(...rs.map(r => r.low)), high: Math.max(...rs.map(r => r.high)), note: pick.note }; }
-function aiLine() { const loc = S.local === true; if (!loc && (!AI.key || S.ai === false)) return ''; if (loc && !LOCAL.ready) return LOCAL.msg; if (FIND.busy) return FIND.by === 'phone' ? 'finding the stacks on this phone...' : 'Claude is finding the stacks...'; if (!AI.key || S.ai === false) return FIND.boxes ? 'found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + ' on this phone' + (cur ? '' : ', aim at one') : 'hold still to find the stacks'; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : FIND.boxes ? 'Claude found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + (FIND.boxes.length ? ', aim at one' : '') : '';
+function aiLine() { const loc = S.local === true; if (!loc && (!AI.key || S.ai === false)) return ''; if (loc && !LOCAL.ready) return LOCAL.msg; if (FIND.busy && !(AI.sess && AI.sess.reads.length)) return FIND.by === 'phone' ? 'finding the stacks on this phone...' : 'Claude is finding the stacks...'; if (!AI.key || S.ai === false) return FIND.boxes ? 'found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + ' on this phone' + (cur ? '' : ', aim at one') : 'hold still to find the stacks'; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : FIND.boxes ? 'Claude found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + (FIND.boxes.length ? ', aim at one' : '') : '';
   if (s.reads.length) { const b = best(); return 'Claude ' + b.n + (b.low < b.high ? ' (' + b.low + ' to ' + b.high + ')' : '') + ' · ' + s.reads.length + (s.reads.length === 1 ? ' read' : ' reads') + (AI.busy ? ', refining' : '') + ' · measured ' + cur.exact.toFixed(1); }
   if (AI.busy) return 'Claude is counting...'; if (AI.err) return 'Claude: ' + AI.err; return 'hold steady, Claude starts in a moment'; }
 
