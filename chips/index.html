@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chip Counter</title>
+<meta name="claude:search" content="A phone camera tool that counts poker chips. Aim it at chip stacks from the side to get a live count per stack with a confidence score, or at a dealer rack to get a count for each row and a total. It also works on a single photo. Dark full-screen camera view with numbers drawn over the chips.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0c0f0d">
+<style>
+  :root { --bg:#0c0f0d; --panel:#151a17; --line:#27302b; --ink:#eef3ee; --dim:#93a199; --good:#39d98a; --mid:#ffc542; --bad:#ff6b6b; --acc:#39d98a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overscroll-behavior:none; }
+  #app { display:flex; flex-direction:column; height:100dvh; }
+  header { display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .seg { display:flex; background:#0c0f0d; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg button { border:0; background:transparent; color:var(--dim); padding:9px 14px; font:inherit; font-weight:600; }
+  .seg button.on { background:var(--acc); color:#04140b; }
+  #total { margin-left:auto; text-align:right; line-height:1.1; }
+  #total b { font-size:22px; font-variant-numeric:tabular-nums; }
+  #total span { display:block; font-size:12px; color:var(--dim); }
+  #stage { position:relative; flex:1; min-height:0; background:#000; display:flex; align-items:center; justify-content:center; }
+  #view { max-width:100%; max-height:100%; display:block; }
+  #msg { position:absolute; inset:auto 12px 12px 12px; padding:10px 12px; background:rgba(12,15,13,.85); border:1px solid var(--line); border-radius:10px; font-size:14px; color:var(--ink); }
+  #msg:empty { display:none; }
+  #list { max-height:26dvh; overflow:auto; background:var(--panel); border-top:1px solid var(--line); }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  .row .n { font-size:20px; font-weight:700; min-width:44px; }
+  .row .who { color:var(--dim); min-width:62px; }
+  .row .mix { flex:1; font-size:13px; color:var(--dim); display:flex; flex-wrap:wrap; gap:6px; }
+  .dot { display:inline-block; width:11px; height:11px; border-radius:50%; border:1px solid #0006; vertical-align:-1px; margin-right:3px; }
+  .row .c { font-weight:700; min-width:44px; text-align:right; }
+  .empty { padding:12px; color:var(--dim); font-size:14px; }
+  footer { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); }
+  footer button, footer label { flex:1; text-align:center; border:1px solid var(--line); background:#0c0f0d; color:var(--ink); border-radius:10px; padding:11px 6px; font:inherit; font-weight:600; }
+  footer button.on { background:var(--mid); color:#1a1300; border-color:var(--mid); }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:flex-end; }
+  #sheet.open { display:flex; }
+  #sheet .card { width:100%; max-height:88dvh; overflow:auto; background:var(--panel); border-radius:16px 16px 0 0; padding:14px 14px calc(18px + env(safe-area-inset-bottom)); }
+  #sheet h2 { margin:4px 0 10px; font-size:17px; }
+  #sheet h3 { margin:16px 0 6px; font-size:13px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .opt { display:flex; align-items:center; gap:10px; padding:7px 0; }
+  .opt span.l { flex:1; }
+  .opt input[type=number] { width:92px; padding:8px; border-radius:8px; border:1px solid var(--line); background:#0c0f0d; color:var(--ink); font:inherit; text-align:right; }
+  .step { display:flex; align-items:center; gap:10px; }
+  .step button { width:40px; height:36px; border-radius:8px; border:1px solid var(--line); background:#0c0f0d; color:var(--ink); font-size:18px; }
+  .step b { min-width:26px; text-align:center; }
+  .close { width:100%; margin-top:14px; padding:12px; border-radius:10px; border:0; background:var(--acc); color:#04140b; font:inherit; font-weight:700; }
+  p.help { color:var(--dim); font-size:13px; margin:6px 0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="seg" role="tablist">
+      <button id="mStacks" class="on">Stacks</button>
+      <button id="mRack">Rack</button>
+    </div>
+    <div id="total"><b>0</b><span>chips</span></div>
+  </header>
+  <div id="stage">
+    <canvas id="view" width="720" height="1280"></canvas>
+    <div id="msg">Starting camera...</div>
+  </div>
+  <div id="list"><div class="empty">Aim at a stack from the side, close enough that you can see the lines between chips.</div></div>
+  <footer>
+    <button id="bFreeze">Freeze</button>
+    <label id="bPhoto">Photo<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+    <button id="bTorch" hidden>Light</button>
+    <button id="bSet">Settings</button>
+  </footer>
+</div>
+
+<div id="sheet"><div class="card">
+  <h2>Settings</h2>
+  <p class="help">The count comes from the dark lines between chips. If it runs one high or one low for your chips, nudge it here and it stays.</p>
+  <div class="opt"><span class="l">Stack count nudge</span><div class="step"><button data-b="stack" data-d="-1">-</button><b id="vStack">0</b><button data-b="stack" data-d="1">+</button></div></div>
+  <div class="opt"><span class="l">Rack row count nudge</span><div class="step"><button data-b="rack" data-d="-1">-</button><b id="vRack">0</b><button data-b="rack" data-d="1">+</button></div></div>
+  <div class="opt"><span class="l">Draw the lines it found</span><input id="oLines" type="checkbox"></div>
+  <div class="opt"><span class="l">Show dollar value</span><input id="oValue" type="checkbox"></div>
+  <h3>Chip values by color</h3>
+  <div id="pal"></div>
+  <button class="close" id="bClose">Done</button>
+</div></div>
+
+<script>
+"use strict";
+/* ===================== Engine =====================
+   Chips seen edge-on make evenly spaced dark lines (the gaps between chips).
+   For each thin strip of the picture we find that spacing, find where the
+   pattern starts and stops, and count the lines. Neighbouring strips that
+   agree become one stack (or one rack row). */
+const ChipEngine = (() => {
+  const SW = 8, PMIN = 4, PMAX = 48, ASPECT = 12.3;
+
+  function box(src, n, r) {
+    const ps = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) ps[i + 1] = ps[i] + src[i];
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = i - r < 0 ? 0 : i - r, b = i + r + 1 > n ? n : i + r + 1;
+      out[i] = (ps[b] - ps[a]) / (b - a);
+    }
+    return out;
+  }
+  const median = arr => { const s = Array.from(arr).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+
+  function profiles(img, orient) {
+    const d = img.data, W = img.width, H = img.height;
+    const vert = orient === 'v';
+    const ns = Math.floor((vert ? W : H) / SW), len = vert ? H : W;
+    const R = [], G = [], B = [], L = [];
+    for (let s = 0; s < ns; s++) { R.push(new Float32Array(len)); G.push(new Float32Array(len)); B.push(new Float32Array(len)); }
+    if (vert) {
+      for (let y = 0; y < H; y++) { const row = y * W * 4;
+        for (let s = 0; s < ns; s++) { let r = 0, g = 0, b = 0, i = row + s * SW * 4;
+          for (let k = 0; k < SW; k++, i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+          R[s][y] = r / SW; G[s][y] = g / SW; B[s][y] = b / SW; } }
+    } else {
+      for (let s = 0; s < ns; s++) for (let x = 0; x < W; x++) { let r = 0, g = 0, b = 0;
+        for (let k = 0; k < SW; k++) { const i = ((s * SW + k) * W + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+        R[s][x] = r / SW; G[s][x] = g / SW; B[s][x] = b / SW; }
+    }
+    for (let s = 0; s < ns; s++) { const l = new Float32Array(len);
+      for (let i = 0; i < len; i++) l[i] = 0.3 * R[s][i] + 0.59 * G[s][i] + 0.11 * B[s][i];
+      L.push(l); }
+    return { ns, len, R, G, B, L };
+  }
+
+  // "valley" signal: how much darker a row is than the rows just above and below it.
+  // This ignores the coloured edge spots, which are bright or dark blocks, not thin lines.
+  function valley(Lum, len) {
+    const val = new Float32Array(len);
+    for (let i = 3; i < len - 3; i++) { const c = Lum[i];
+      const d2 = Math.min(Lum[i - 2], Lum[i + 2]) - c, d3 = Math.min(Lum[i - 3], Lum[i + 3]) - c, d = d2 > d3 ? d2 : d3;
+      if (d > 0) { const side = d2 > d3 ? Math.min(Lum[i - 2], Lum[i + 2]) : Math.min(Lum[i - 3], Lum[i + 3]); val[i] = 100 * d / (side + 15); } }
+    return val;
+  }
+  function analyzeStrip(val, len, R, G, B, bothEnds) {
+    const sm = box(val, len, 1), bg = box(val, len, PMAX >> 1);
+    const hp = new Float32Array(len); let E = 0;
+    for (let i = 0; i < len; i++) { hp[i] = bg[i] - sm[i]; E += hp[i] * hp[i]; }
+    if (E < 1) return null;
+    // spacing: first strong peak of the autocorrelation
+    const lmax = Math.min(PMAX + 1, Math.floor(len / 3));
+    const r = new Float32Array(lmax + 2);
+    for (let l = PMIN - 1; l <= lmax; l++) { let s = 0; for (let y = 0; y < len - l; y++) s += hp[y] * hp[y + l]; r[l] = s / E * (len / (len - l)); }
+    let rmax = 0;
+    for (let l = PMIN; l < lmax; l++) if (r[l] > r[l - 1] && r[l] >= r[l + 1] && r[l] > rmax) rmax = r[l];
+    if (rmax < 0.12) return null;
+    let p0 = 0;
+    for (let l = PMIN; l < lmax; l++) if (r[l] > r[l - 1] && r[l] >= r[l + 1] && r[l] >= 0.5 * rmax) { p0 = l; break; }
+    if (!p0) return null;
+    // where the pattern lives
+    const n2 = len - p0, prod = new Float32Array(n2), en = new Float32Array(n2);
+    for (let y = 0; y < n2; y++) { prod[y] = hp[y] * hp[y + p0]; en[y] = (hp[y] * hp[y] + hp[y + p0] * hp[y + p0]) / 2; }
+    const sp = box(prod, n2, p0), se = box(en, n2, p0);
+    let maxSe = 0; for (let y = 0; y < n2; y++) if (se[y] > maxSe) maxSe = se[y];
+    let best = null, cur = null, gap = 0;
+    const close = () => { if (cur && (!best || cur.w > best.w)) best = cur; cur = null; };
+    for (let y = 0; y < n2; y++) {
+      const ok = se[y] > 0.06 * maxSe && sp[y] / (se[y] + 1e-6) > 0.35;
+      if (ok) { if (!cur) cur = { a: y, b: y, w: 0, c: 0, k: 0 }; cur.b = y; cur.w += se[y]; cur.c += sp[y] / (se[y] + 1e-6); cur.k++; gap = 0; }
+      else if (cur && ++gap > p0) close();
+    }
+    close();
+    if (!best) return null;
+    const a = best.a, b = best.b + p0;
+    if (b - a < 1.6 * p0) return null;
+    const lc = best.c / best.k;
+    // fit an evenly spaced comb of dark lines
+    const lo = Math.max(1, a - 0.6 * p0), hi = Math.min(len - 2, b + 0.6 * p0);
+    const at = t => { const i = Math.floor(t), f = t - i; return hp[i] * (1 - f) + hp[i + 1] * f; };
+    let bs = -1e9, bp = p0, bphi = 0;
+    for (let k = -8; k <= 8; k++) { const pp = p0 * (1 + k * 0.01);
+      for (let phi = 0; phi < pp; phi += 0.5) { let s = 0, c = 0;
+        for (let t = lo + phi; t <= hi; t += pp) { s -= at(t); c++; }
+        if (c && s / c > bs) { bs = s / c; bp = pp; bphi = phi; } } }
+    const lines = [], str = [];
+    for (let t = lo + bphi; t <= hi; t += bp) { const i = Math.round(t); lines.push(t); str.push(-Math.min(hp[i - 1], hp[i], hp[i + 1])); }
+    if (lines.length < 2) return null;
+    const pos = str.filter(v => v > 0); if (!pos.length) return null;
+    const medS = median(pos); if (medS < 2.5) return null;
+    const thr = 0.3 * medS, mid = lines.length >> 1;
+    let i0 = mid, i1 = mid;
+    if (str[mid] <= thr) { let f = -1, bd = 1e9; for (let i = 0; i < str.length; i++) if (str[i] > thr && Math.abs(i - mid) < bd) { bd = Math.abs(i - mid); f = i; } if (f < 0) return null; i0 = i1 = f; }
+    while (i1 + 1 < lines.length) { if (str[i1 + 1] > thr) i1++; else if (i1 + 2 < lines.length && str[i1 + 2] > thr) i1 += 2; else if (i1 + 3 < lines.length && str[i1 + 3] > thr) i1 += 3; else break; }
+    while (i0 - 1 >= 0) { if (str[i0 - 1] > thr) i0--; else if (i0 - 2 >= 0 && str[i0 - 2] > thr) i0 -= 2; else if (i0 - 3 >= 0 && str[i0 - 3] > thr) i0 -= 3; else break; }
+    const kept = lines.slice(i0, i1 + 1); let strong = 0;
+    for (let i = i0; i <= i1; i++) if (str[i] > thr) strong++;
+    if (kept.length < 2) return null;
+    // Is there a chip beyond the end line, or is that line just the shadow where the stack meets the table?
+    // Table (or empty rack) keeps looking the same further out; a chip does not.
+    const mean = (c0, c1) => { c0 = Math.max(0, Math.round(c0)); c1 = Math.min(len, Math.round(c1)); if (c1 - c0 < 1) return null; let r = 0, g = 0, b = 0; for (let i = c0; i < c1; i++) { r += R[i]; g += G[i]; b += B[i]; } const m = c1 - c0; return [r / m, g / m, b / m]; };
+    const chipBeyond = (t, dir) => { const m1 = dir > 0 ? mean(t + 0.25 * bp, t + 0.75 * bp) : mean(t - 0.75 * bp, t - 0.25 * bp), m2 = dir > 0 ? mean(t + 1.4 * bp, t + 2.2 * bp) : mean(t - 2.2 * bp, t - 1.4 * bp);
+      if (!m1 || !m2) return 0; return Math.hypot(m1[0] - m2[0], m1[1] - m2[1], m1[2] - m2[2]) > 28 ? 1 : 0; };
+    const cs = bothEnds ? chipBeyond(kept[0], -1) : 1, ce = chipBeyond(kept[kept.length - 1], 1);
+    const bands = []; if (cs) bands.push(kept[0] - bp / 2); for (let i = 1; i < kept.length; i++) bands.push((kept[i - 1] + kept[i]) / 2); if (ce) bands.push(kept[kept.length - 1] + bp / 2);
+    return { p: bp, a: kept[0] - cs * bp, b: kept[kept.length - 1] + ce * bp, n: kept.length - 1 + cs + ce, lines: kept, bands, q: Math.max(0, Math.min(1, lc)) * (strong / kept.length) };
+  }
+
+  const COLORS = { white:'#f2f2ee', red:'#d63a3a', orange:'#f08a2e', yellow:'#f2d23c', green:'#2f9e57', blue:'#3a6fd6', purple:'#8a4fc7', pink:'#f08ab4', black:'#2a2a2e' };
+  function colorName(r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), v = mx / 255, s = mx ? (mx - mn) / mx : 0;
+    if (v < 0.2) return 'black';
+    if (s < 0.22) return v > 0.5 ? 'white' : 'black';
+    let h; const dl = mx - mn;
+    if (mx === r) h = ((g - b) / dl) % 6; else if (mx === g) h = (b - r) / dl + 2; else h = (r - g) / dl + 4;
+    h = (h * 60 + 360) % 360;
+    if (h < 15 || h >= 340) return 'red';
+    if (h < 40) return 'orange';
+    if (h < 70) return 'yellow';
+    if (h < 165) return 'green';
+    if (h < 255) return 'blue';
+    if (h < 300) return 'purple';
+    return 'pink';
+  }
+
+  function scan(img, orient, bothEnds) {
+    const P = profiles(img, orient), cands = [];
+    const V = P.L.map(l => valley(l, P.len)), WT = [1, 2, 3, 2, 1];
+    for (let s = 0; s < P.ns; s++) {
+      // a line can vanish in one strip (dark edge spot next to it), so blend each strip with its neighbours
+      const v = new Float32Array(P.len); let wsum = 0;
+      for (let k = -2; k <= 2; k++) { const o = V[s + k]; if (!o) continue; const w = WT[k + 2]; wsum += w; for (let i = 0; i < P.len; i++) v[i] += w * o[i]; }
+      for (let i = 0; i < P.len; i++) v[i] /= wsum;
+      const c = analyzeStrip(v, P.len, P.R[s], P.G[s], P.B[s], bothEnds); if (c) { c.s = s; cands.push(c); } }
+    // drop a lone strip whose spacing disagrees with both neighbours (usually a doubled spacing)
+    for (let i = cands.length - 2; i >= 1; i--) { const A = cands[i - 1], C = cands[i], D = cands[i + 1];
+      if (D.s - A.s <= 4 && Math.abs(A.p - D.p) / A.p < 0.2 && Math.abs(C.p - A.p) / A.p >= 0.2) cands.splice(i, 1); }
+    // group neighbouring strips with the same spacing, then split where the count steps
+    const rough = []; let g = null;
+    for (const c of cands) {
+      let join = false;
+      if (g) { const pm = median(g.map(x => x.p)), last = g[g.length - 1];
+        const ov = Math.min(c.b, last.b) - Math.max(c.a, last.a), shorter = Math.min(c.b - c.a, last.b - last.a);
+        join = c.s - last.s <= 3 && Math.abs(c.p - pm) / pm < 0.2 && ov > 0.3 * shorter; }
+      if (join) g.push(c); else { g = [c]; rough.push(g); }
+    }
+    const groups = [];
+    for (const grp of rough) {
+      const f = grp.map((x, i) => median([grp[Math.max(0, i - 1)].n, x.n, grp[Math.min(grp.length - 1, i + 1)].n, grp[Math.max(0, i - 2)].n, grp[Math.min(grp.length - 1, i + 2)].n]));
+      let cur = [grp[0]];
+      for (let i = 1; i < grp.length; i++) { if (Math.abs(f[i] - f[i - 1]) > Math.max(1, 0.12 * f[i])) { groups.push(cur); cur = []; } cur.push(grp[i]); }
+      groups.push(cur);
+    }
+    const out = [];
+    for (const grp of groups) {
+      if (grp.length < 2) continue;
+      const pm = median(grp.map(x => x.p)), s0 = grp[0].s, s1 = grp[grp.length - 1].s, width = (s1 - s0 + 1) * SW;
+      if (width < 0.45 * ASPECT * pm) continue;
+      const k = Math.max(1, Math.round(width / (ASPECT * pm)));
+      for (let j = 0; j < k; j++) {
+        const lo = s0 + (s1 - s0 + 1) * j / k, hi = s0 + (s1 - s0 + 1) * (j + 1) / k;
+        const part = grp.filter(x => x.s >= lo && x.s < hi); if (part.length < 2) continue;
+        const cnt = {}; for (const x of part) cnt[x.n] = (cnt[x.n] || 0) + 1;
+        let mode = 0, mc = 0; for (const key in cnt) if (cnt[key] > mc) { mc = cnt[key]; mode = +key; }
+        const same = part.filter(x => x.n === mode), ref = same[same.length >> 1];
+        // colour of each chip from the middle strip
+        const mix = {};
+        for (const t of ref.bands) { const c0 = Math.max(0, Math.round(t - 0.22 * ref.p)), c1 = Math.max(c0 + 1, Math.round(t + 0.22 * ref.p));
+          // vote across the strips of this stack so an edge spot in one strip does not decide the colour
+          const votes = {};
+          for (const x of part) { let r = 0, gg = 0, b = 0, m = 0;
+            for (let i = c0; i < c1 && i < P.len; i++) { r += P.R[x.s][i]; gg += P.G[x.s][i]; b += P.B[x.s][i]; m++; }
+            if (m) { const nm = colorName(r / m, gg / m, b / m); votes[nm] = (votes[nm] || 0) + 1; } }
+          let win = null; for (const k2 in votes) if (!win || votes[k2] > votes[win]) win = k2;
+          if (win) mix[win] = (mix[win] || 0) + 1; }
+        out.push({ orient, u0: part[0].s * SW, u1: (part[part.length - 1].s + 1) * SW, a: median(same.map(x => x.a)), b: median(same.map(x => x.b)),
+          p: ref.p, lines: ref.lines, n: mode, agree: mc / part.length, q: median(part.map(x => x.q)), mix });
+      }
+    }
+    return out;
+  }
+
+  function analyze(img, mode) {
+    if (mode !== 'rack') return { orient: 'v', stacks: scan(img, 'v') };
+    const v = scan(img, 'v', true), h = scan(img, 'h', true);
+    const sc = l => l.reduce((t, s) => t + s.q * s.n, 0);
+    return sc(h) >= sc(v) ? { orient: 'h', stacks: h } : { orient: 'v', stacks: v };
+  }
+  return { analyze, COLORS, colorName, _dbg: { scan } };
+})();
+window.ChipEngine = ChipEngine;
+
+/* ===================== App ===================== */
+const $ = id => document.getElementById(id);
+const view = $('view'), ctx = view.getContext('2d');
+const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+const video = document.createElement('video'); video.playsInline = true; video.muted = true;
+const DEFAULTS = { bias: { stack: 0, rack: 0 }, lines: true, value: true,
+  values: { white: 1, red: 5, blue: 10, green: 25, black: 100, purple: 500, yellow: 1000, orange: 50, pink: 2.5 } };
+let S = JSON.parse(JSON.stringify(DEFAULTS));
+try { const j = JSON.parse(localStorage.getItem('chipcounter.v1') || 'null'); if (j) S = Object.assign(S, j, { bias: Object.assign(S.bias, j.bias), values: Object.assign(S.values, j.values) }); } catch (e) {}
+const save = () => { try { localStorage.setItem('chipcounter.v1', JSON.stringify(S)); } catch (e) {} };
+
+let mode = 'stacks', frozen = false, live = false, still = null, tracks = [], shown = [], scale = 1, lastRun = 0, track = null;
+const say = t => { $('msg').textContent = t; };
+
+function setMode(m) { mode = m; $('mStacks').classList.toggle('on', m === 'stacks'); $('mRack').classList.toggle('on', m === 'rack'); tracks = []; shown = [];
+  if (still) runStill(); else renderList(); }
+$('mStacks').onclick = () => setMode('stacks'); $('mRack').onclick = () => setMode('rack');
+
+function grab(src, sw, sh) {
+  scale = 800 / Math.max(sw, sh); work.width = Math.round(sw * scale); work.height = Math.round(sh * scale);
+  wctx.drawImage(src, 0, 0, work.width, work.height);
+  return wctx.getImageData(0, 0, work.width, work.height);
+}
+const bias = () => S.bias[mode === 'rack' ? 'rack' : 'stack'];
+
+function finish(st, stab) {
+  const n = Math.max(0, st.n + bias()), q = Math.min(1, st.q / 0.8);
+  const conf = Math.round(Math.min(97, 100 * (stab == null ? 0.65 * q + 0.35 * st.agree : 0.5 * q + 0.25 * st.agree + 0.25 * stab)));
+  // nudge the colour mix so it adds up to the count
+  const mix = Object.assign({}, st.mix); let sum = 0, top = null; for (const k in mix) { sum += mix[k]; if (!top || mix[k] > mix[top]) top = k; }
+  if (top) mix[top] = Math.max(0, mix[top] + (n - sum));
+  let value = 0; for (const k in mix) value += mix[k] * (S.values[k] || 0);
+  return Object.assign({}, st, { count: n, conf, mix, value });
+}
+
+function update(res) {
+  const now = performance.now();
+  for (const st of res.stacks) {
+    const c = (st.u0 + st.u1) / 2, w = st.u1 - st.u0;
+    let t = tracks.find(t => t.orient === st.orient && Math.abs(t.c - c) < 0.5 * w && !t.hit);
+    if (!t) { t = { hist: [], orient: st.orient }; tracks.push(t); }
+    t.c = c; t.hit = true; t.seen = now; t.last = st; t.hist.push(st.n); if (t.hist.length > 9) t.hist.shift();
+  }
+  tracks = tracks.filter(t => now - t.seen < 500);
+  shown = [];
+  for (const t of tracks) { t.hit = false; if (t.hist.length < 3) continue;
+    const cnt = {}; let m = 0, mc = 0; for (const v of t.hist) { cnt[v] = (cnt[v] || 0) + 1; if (cnt[v] > mc) { mc = cnt[v]; m = v; } }
+    shown.push(finish(Object.assign({}, t.last, { n: m }), mc / t.hist.length)); }
+  shown.sort((a, b) => a.u0 - b.u0);
+}
+
+function confColor(c) { return c >= 80 ? '#39d98a' : c >= 55 ? '#ffc542' : '#ff6b6b'; }
+function drawOverlay() {
+  const k = 1 / scale * (view.width / (still ? still.w : (video.videoWidth || view.width)));
+  ctx.lineWidth = Math.max(2, view.width / 300);
+  shown.forEach((s, i) => {
+    const col = confColor(s.conf);
+    let x, y, w, h;
+    if (s.orient === 'v') { x = s.u0 * k; w = (s.u1 - s.u0) * k; y = s.a * k; h = (s.b - s.a) * k; }
+    else { y = s.u0 * k; h = (s.u1 - s.u0) * k; x = s.a * k; w = (s.b - s.a) * k; }
+    ctx.strokeStyle = col; ctx.strokeRect(x, y, w, h);
+    if (S.lines) { ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (const t of s.lines) { if (s.orient === 'v') { ctx.moveTo(x + w * 0.3, t * k); ctx.lineTo(x + w * 0.7, t * k); } else { ctx.moveTo(t * k, y + h * 0.3); ctx.lineTo(t * k, y + h * 0.7); } }
+      ctx.stroke(); ctx.lineWidth = Math.max(2, view.width / 300); }
+    const fs = Math.max(22, Math.min(view.width / 9, (s.orient === 'v' ? w : h) * 0.6));
+    const label = String(s.count), sub = s.conf + '%';
+    ctx.font = '700 ' + fs + 'px system-ui,sans-serif'; const tw = ctx.measureText(label).width;
+    ctx.font = '600 ' + fs * 0.45 + 'px system-ui,sans-serif'; const sw2 = ctx.measureText(sub).width;
+    const bw = Math.max(tw, sw2) + fs * 0.5, bh = fs * 1.7;
+    let bx = s.orient === 'v' ? x + w / 2 - bw / 2 : x + w + 6, by = s.orient === 'v' ? y - bh - 6 : y + h / 2 - bh / 2;
+    if (by < 2) by = y + 4; if (bx + bw > view.width) bx = x + w - bw - 4; if (bx < 2) bx = 2;
+    ctx.fillStyle = 'rgba(8,12,10,.82)'; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = col; ctx.fillRect(bx, by + bh - 4, bw, 4);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
+    ctx.font = '700 ' + fs + 'px system-ui,sans-serif'; ctx.fillText(label, bx + bw / 2, by + fs * 0.08);
+    ctx.fillStyle = col; ctx.font = '600 ' + fs * 0.45 + 'px system-ui,sans-serif'; ctx.fillText(sub, bx + bw / 2, by + fs * 1.08);
+  });
+}
+
+const money = v => '$' + (Math.round(v * 100) / 100).toLocaleString();
+function renderList() {
+  const list = $('list'); list.textContent = '';
+  let chips = 0, val = 0; shown.forEach(s => { chips += s.count; val += s.value; });
+  const T = $('total'); T.textContent = '';
+  const b = document.createElement('b'); b.textContent = chips; const sp = document.createElement('span');
+  sp.textContent = (shown.length ? shown.length + (mode === 'rack' ? ' rows' : ' stacks') + ' · ' : '') + 'chips' + (S.value && chips ? ' · ' + money(val) : '');
+  T.append(b, sp);
+  if (!shown.length) { const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = mode === 'rack' ? 'Aim straight down at the rack so the rows fill the picture. Each row gets its own count.' : 'Aim at a stack from the side, close enough that you can see the lines between chips. Works from 3 chips up.';
+    list.append(e); return; }
+  shown.forEach((s, i) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const who = document.createElement('div'); who.className = 'who'; who.textContent = (mode === 'rack' ? 'Row ' : 'Stack ') + (i + 1);
+    const n = document.createElement('div'); n.className = 'n'; n.textContent = s.count;
+    const mix = document.createElement('div'); mix.className = 'mix';
+    Object.keys(s.mix).filter(k => s.mix[k] > 0).sort((a, b) => s.mix[b] - s.mix[a]).forEach(k => { const m = document.createElement('span'); const d = document.createElement('i'); d.className = 'dot'; d.style.background = ChipEngine.COLORS[k]; m.append(d, document.createTextNode(k + ' ' + s.mix[k])); mix.append(m); });
+    if (S.value) { const m = document.createElement('span'); m.textContent = money(s.value); m.style.color = 'var(--ink)'; mix.append(m); }
+    const c = document.createElement('div'); c.className = 'c'; c.textContent = s.conf + '%'; c.style.color = confColor(s.conf);
+    r.append(who, n, mix, c); list.append(r);
+  });
+}
+
+let lastList = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (still) return;
+  if (!live || video.readyState < 2) return;
+  if (frozen) return;
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
+  if (view.width !== vw || view.height !== vh) { view.width = vw; view.height = vh; }
+  ctx.drawImage(video, 0, 0, vw, vh);
+  if (ts - lastRun > 110) { lastRun = ts; update(ChipEngine.analyze(grab(video, vw, vh), mode)); }
+  drawOverlay();
+  if (ts - lastList > 300) { lastList = ts; renderList(); }
+}
+
+function runStill() {
+  view.width = still.w; view.height = still.h; ctx.drawImage(still.img, 0, 0, still.w, still.h);
+  const res = ChipEngine.analyze(grab(still.img, still.w, still.h), mode);
+  shown = res.stacks.map(s => finish(s, null)).sort((a, b) => a.u0 - b.u0);
+  drawOverlay(); renderList();
+  say(shown.length ? '' : 'Nothing found in this photo. Get closer and shoot from the side so the chip lines show.');
+}
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const img = await createImageBitmap(f); const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    still = { img, w: Math.round(img.width * k), h: Math.round(img.height * k) }; $('bFreeze').textContent = live ? 'Back to live' : 'Clear'; $('bFreeze').classList.add('on'); runStill();
+  } catch (err) { say('Could not read that photo.'); } };
+$('bFreeze').onclick = () => {
+  if (still) { still = null; frozen = false; tracks = []; shown = []; $('bFreeze').textContent = 'Freeze'; $('bFreeze').classList.remove('on'); renderList(); if (!live) { ctx.clearRect(0, 0, view.width, view.height); say(noCam); } else say(''); return; }
+  if (!live) return; frozen = !frozen; $('bFreeze').classList.toggle('on', frozen); $('bFreeze').textContent = frozen ? 'Resume' : 'Freeze'; if (!frozen) tracks = [];
+};
+
+let noCam = '';
+async function startCam() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  video.srcObject = stream; await video.play(); live = true; say('');
+  track = stream.getVideoTracks()[0];
+  try { if (track.getCapabilities && track.getCapabilities().torch) { $('bTorch').hidden = false; let on = false;
+    $('bTorch').onclick = async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('bTorch').classList.toggle('on', on); } catch (e) {} }; } } catch (e) {}
+}
+startCam().catch(() => { noCam = 'Live camera is not available on this page. Tap Photo to take a picture and count from that.'; say(noCam); $('bFreeze').textContent = 'Clear'; });
+requestAnimationFrame(loop);
+
+/* settings sheet */
+function drawSettings() {
+  $('vStack').textContent = (S.bias.stack > 0 ? '+' : '') + S.bias.stack; $('vRack').textContent = (S.bias.rack > 0 ? '+' : '') + S.bias.rack;
+  $('oLines').checked = S.lines; $('oValue').checked = S.value;
+  const pal = $('pal'); pal.textContent = '';
+  Object.keys(S.values).forEach(k => { const o = document.createElement('div'); o.className = 'opt';
+    const l = document.createElement('span'); l.className = 'l'; const d = document.createElement('i'); d.className = 'dot'; d.style.background = ChipEngine.COLORS[k]; l.append(d, document.createTextNode(' ' + k));
+    const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.value = S.values[k]; inp.id = 'val-' + k;
+    inp.oninput = () => { S.values[k] = parseFloat(inp.value) || 0; save(); refresh(); };
+    o.append(l, inp); pal.append(o); });
+}
+function refresh() { if (still) runStill(); else { shown = shown.map(s => finish(Object.assign({}, s, { n: s.count - bias() }), null)); renderList(); } }
+document.querySelectorAll('.step button').forEach(b => b.onclick = () => { const k = b.dataset.b; S.bias[k] = Math.max(-3, Math.min(3, S.bias[k] + (+b.dataset.d))); save(); drawSettings(); if (still) runStill(); });
+$('oLines').onchange = e => { S.lines = e.target.checked; save(); if (still) runStill(); };
+$('oValue').onchange = e => { S.value = e.target.checked; save(); refresh(); };
+$('bSet').onclick = () => { drawSettings(); $('sheet').classList.add('open'); };
+$('bClose').onclick = () => $('sheet').classList.remove('open');
+$('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').classList.remove('open'); };
+</script>
+</body>
+</html>
