@@ -76,6 +76,10 @@
   <div class="opt"><span class="l" id="keyNow"></span><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..." style="width:9.5em"><button id="bKey">Save</button></div>
   <div class="opt"><span class="l">Ask Claude automatically when the aim holds steady</span><input id="oAi" type="checkbox"></div>
   <div class="opt"><span class="l" id="aiUse"></span><button id="bKeyDel">Forget key</button></div>
+  <h3>Find stacks on this phone</h3>
+  <p class="help">Optional, needs no key. A stack detector runs inside this browser and boxes the stacks when the view is still, so the measurement stays inside each stack. It downloads about 155 MB once (use Wi-Fi) and each look can take several seconds on a phone.</p>
+  <div class="opt"><span class="l">Find stacks on this phone</span><input id="oLocal" type="checkbox"></div>
+  <p class="help" id="localNow"></p>
   <h3>Chip values by color</h3>
   <div id="pal"></div>
   <button class="close" id="bClose">Done</button>
@@ -273,18 +277,42 @@ const FIND_SCHEMA = { type: 'object', additionalProperties: false, required: ['s
 function thumbOf(img) { const t = new Uint8Array(192), W = img.width, H = img.height, d = img.data; for (let r = 0; r < 16; r++) for (let c = 0; c < 12; c++) { const x = Math.min(W - 2, Math.round((c + 0.5) * W / 12)), y = Math.min(H - 2, Math.round((r + 0.5) * H / 16)); let s2 = 0;
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const j = ((y + dy) * W + x + dx) * 4; s2 += d[j] + 2 * d[j + 1] + d[j + 2]; } t[r * 12 + c] = s2 >> 4; } return t; }
 const thumbDiff = (a, b) => { let s2 = 0; for (let i = 0; i < 192; i++) s2 += Math.abs(a[i] - b[i]); return s2 / 192; };
+/* ---- on-device stack finder: a pretrained open-vocabulary detector (OWL-ViT) running in this browser, in a background worker.
+   No key, no calls, nothing leaves the phone. The model (about 155 MB) downloads once from huggingface.co and is cached. ---- */
+const LOCAL = { w: null, ready: false, loading: false, msg: '', ms: 0, cb: null };
+const LOCAL_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+function localStart() { if (LOCAL.w || LOCAL.loading) return; LOCAL.loading = true; LOCAL.msg = 'loading the detector...';
+  const src = `let det = null; self.onmessage = async e => { const m = e.data; try {
+      if (m.type === 'load') { const T = await import(m.lib); T.env.allowLocalModels = false; if (m.host) T.env.remoteHost = m.host; if (m.wasm) T.env.backends.onnx.wasm.wasmPaths = m.wasm; det = await T.pipeline('zero-shot-object-detection', 'Xenova/owlvit-base-patch32', { dtype: 'q8', device: 'wasm', progress_callback: p => { if (p.status === 'progress' && p.file && p.file.endsWith('.onnx')) self.postMessage({ type: 'progress', pct: Math.round(p.progress || 0) }); } }); self.postMessage({ type: 'ready' }); }
+      else if (m.type === 'find') { const t0 = performance.now(), r = await det(m.url, ['a stack of poker chips'], { threshold: 0.085 }); self.postMessage({ type: 'boxes', id: m.id, ms: Math.round(performance.now() - t0), boxes: r.map(x => [x.score, x.box.xmin, x.box.ymin, x.box.xmax, x.box.ymax]) }); }
+    } catch (err) { self.postMessage({ type: 'error', id: m.id, msg: String(err && err.message || err).slice(0, 120) }); } };`;
+  try { LOCAL.w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), { type: 'module' }); } catch (e) { LOCAL.loading = false; LOCAL.msg = 'this browser cannot run the detector'; return; }
+  LOCAL.w.onmessage = e => { const m = e.data; if (m.type === 'progress') LOCAL.msg = 'downloading the detector, ' + m.pct + '%'; else if (m.type === 'ready') { LOCAL.ready = true; LOCAL.loading = false; LOCAL.msg = 'detector ready'; }
+    else if (m.type === 'boxes') { LOCAL.ms = m.ms; LOCAL.msg = 'detector ready, last look took ' + (m.ms / 1000).toFixed(1) + ' s'; if (LOCAL.cb) { const cb = LOCAL.cb; LOCAL.cb = null; cb(m.boxes); } }
+    else if (m.type === 'error') { LOCAL.msg = 'detector problem: ' + m.msg; if (!LOCAL.ready) { LOCAL.loading = false; LOCAL.w = null; } if (LOCAL.cb) { const cb = LOCAL.cb; LOCAL.cb = null; cb(null); } } if ($('sheet').classList.contains('open')) drawSettings(); };
+  LOCAL.w.onerror = () => { LOCAL.loading = false; LOCAL.w = null; LOCAL.msg = 'the detector could not start'; };
+  const dev = window.__chipLocalTest || {}; /* test seam: lets a test serve the library and model from its own machine */ LOCAL.w.postMessage({ type: 'load', lib: dev.lib || LOCAL_LIB, host: dev.host, wasm: dev.wasm }); }
+function localBoxes(raw, W, H) { // keep confident boxes, drop duplicates and boxes that only wrap several others
+  const iou = (a, b) => { const ix = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), iy = Math.max(0, Math.min(a[4], b[4]) - Math.max(a[2], b[2])), i = ix * iy; return i / ((a[3] - a[1]) * (a[4] - a[2]) + (b[3] - b[1]) * (b[4] - b[2]) - i + 1e-9); };
+  const keep = []; raw.slice().sort((a, b) => b[0] - a[0]).forEach(r => { if (keep.every(k => iou(r, k) < 0.4)) keep.push(r); }); const area = b => (b[3] - b[1]) * (b[4] - b[2]), inside = (a, b) => { const cx = (a[1] + a[3]) / 2, cy = (a[2] + a[4]) / 2; return b[1] < cx && cx < b[3] && b[2] < cy && cy < b[4]; };
+  const big = keep.filter(b => area(b) < 0.25 * W * H && keep.filter(o => o !== b && inside(o, b) && area(o) < 0.7 * area(b)).length < 2); /* then drop a small box sitting inside one bigger box (the top face of a stack found twice) */
+  return big.filter(b => !big.some(o => o !== b && inside(b, o) && area(b) < 0.5 * area(o))).sort((a, b) => b[4] - a[4]).slice(0, 12).map(b => ({ x0: Math.round(b[1]), y0: Math.round(b[2]), x1: Math.round(b[3]), y1: Math.round(b[4]) })); }
+function setBoxes(list, W, H, t) { FIND.boxes = list.map(b => { const x0 = Math.max(0, Math.min(b.x0, b.x1)), x1 = Math.min(W - 1, Math.max(b.x0, b.x1)), y0 = Math.max(0, Math.min(b.y0, b.y1)), y1 = Math.min(H - 1, Math.max(b.y0, b.y1)), mx = 0.07 * (x1 - x0) + 2, my = 0.07 * (y1 - y0) + 2;
+      return { x0, y0, x1, y1, clip: [Math.max(0, Math.round(x0 - mx)), Math.max(0, Math.round(y0 - my)), Math.min(W - 1, Math.round(x1 + mx)), Math.min(H - 1, Math.round(y1 + my))], n: null }; }).filter(b => b.x1 - b.x0 >= 10 && b.y1 - b.y0 >= 8);
+    FIND.thumb = t; FIND.fresh = true; if (still || frozen) { hist = []; if (still) runStill(); } }
+const useLocal = () => S.local === true && LOCAL.ready, useClaude = () => !!AI.key && !AI.bad && S.ai !== false;
 function findTick(img) { // called on every measured frame, before the stack is measured
-  if (!AI.key || AI.bad || S.ai === false) { FIND.boxes = null; return; } const now = performance.now(), t = thumbOf(img);
+  if (!useLocal() && !useClaude()) { FIND.boxes = null; return; } const now = performance.now(), t = thumbOf(img);
   if (FIND.boxes && thumbDiff(t, FIND.thumb) > 14) { FIND.boxes = null; FIND.tries = 0; } // the view moved: the boxes no longer fit
   if (!FIND.prev || thumbDiff(t, FIND.prev) > 7) FIND.still0 = now; FIND.prev = t;
   if (FIND.boxes || FIND.busy || AI.busy || now - FIND.still0 < (still || frozen ? 300 : 900) || Date.now() < AI.wait || FIND.tries >= 2) return;
+  const W = img.width, H = img.height;
+  if (useLocal()) { FIND.busy = true; FIND.tries++; FIND.by = 'phone'; LOCAL.cb = r => { FIND.busy = false; if (!r) return; if (FIND.prev && thumbDiff(FIND.prev, t) > 14) { FIND.tries = 0; return; } setBoxes(localBoxes(r, W, H), W, H, t); }; LOCAL.w.postMessage({ type: 'find', id: now, url: work.toDataURL('image/jpeg', 0.85) }); return; }
   AI.stamps = AI.stamps.filter(x => Date.now() - x < 60000); if (AI.stamps.length >= 20) return;
-  FIND.busy = true; FIND.tries++; AI.stamps.push(Date.now()); const W = img.width, H = img.height; let data; try { data = work.toDataURL('image/jpeg', 0.8).split(',')[1]; } catch (e) { FIND.busy = false; return; }
+  FIND.busy = true; FIND.tries++; FIND.by = 'Claude'; AI.stamps.push(Date.now()); let data; try { data = work.toDataURL('image/jpeg', 0.8).split(',')[1]; } catch (e) { FIND.busy = false; return; }
   aiPost(FIND_SYS, FIND_SCHEMA, [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: 'The photo is ' + W + ' by ' + H + ' pixels. Mark the chip stacks.' }]).then(a => { FIND.busy = false;
     if (!a || !Array.isArray(a.stacks)) return; if (FIND.prev && thumbDiff(FIND.prev, t) > 14) { FIND.tries = 0; return; } // moved while Claude was looking
-    FIND.boxes = a.stacks.slice(0, 12).map(b => { const x0 = Math.max(0, Math.min(b.x0, b.x1)), x1 = Math.min(W - 1, Math.max(b.x0, b.x1)), y0 = Math.max(0, Math.min(b.y0, b.y1)), y1 = Math.min(H - 1, Math.max(b.y0, b.y1)), mx = 0.07 * (x1 - x0) + 2, my = 0.07 * (y1 - y0) + 2;
-      return { x0, y0, x1, y1, clip: [Math.max(0, Math.round(x0 - mx)), Math.max(0, Math.round(y0 - my)), Math.min(W - 1, Math.round(x1 + mx)), Math.min(H - 1, Math.round(y1 + my))], n: null }; }).filter(b => b.x1 - b.x0 >= 10 && b.y1 - b.y0 >= 8);
-    FIND.thumb = t; FIND.fresh = true; if (still || frozen) { hist = []; if (still) runStill(); } }); }
+    setBoxes(a.stacks.slice(0, 12), W, H, t); }); }
 function boxAt(x, y) { if (!FIND.boxes) return null; let best = null, bd = 1e9; for (const b of FIND.boxes) { const [c0, c1, c2, c3] = b.clip; if (x < c0 || x > c2 || y < c1 || y > c3) continue; const d2 = Math.hypot(x - (b.x0 + b.x1) / 2, y - (b.y0 + b.y1) / 2); if (d2 < bd) { bd = d2; best = b; } } return best; }
 function aiTick() { const now = performance.now(); if (!AI.key || AI.bad || S.ai === false) { AI.sess = null; return; }
   if (!cur) { if (AI.sess && now - AI.sess.seen > 1200) AI.sess = null; return; }
@@ -303,7 +331,7 @@ function best() { if (!cur) return null; const s = AI.sess, rs = s ? s.reads : [
   let conf = rs.reduce((a, r) => a + r.conf, 0) / rs.length; if (rs.length > 1) conf += same.length === rs.length ? 6 : -rs.reduce((a, r) => a + (Math.abs(r.n - n) > 1 ? 6 : r.n !== n ? 2 : 0), 0); if (Math.abs(n - cur.exact) <= 1.5) conf += 4; conf = Math.round(Math.min(97, Math.max(5, conf)));
   let value = 0; for (const k in pick.mix) value += pick.mix[k] * (S.values[k] || 0);
   return { n, conf, mix: pick.mix, value, ai: rs.length, low: Math.min(...rs.map(r => r.low)), high: Math.max(...rs.map(r => r.high)), note: pick.note }; }
-function aiLine() { if (!AI.key || S.ai === false) return ''; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (FIND.busy) return 'Claude is finding the stacks...'; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : FIND.boxes ? 'Claude found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + (FIND.boxes.length ? ', aim at one' : '') : '';
+function aiLine() { const loc = S.local === true; if (!loc && (!AI.key || S.ai === false)) return ''; if (loc && !LOCAL.ready) return LOCAL.msg; if (FIND.busy) return FIND.by === 'phone' ? 'finding the stacks on this phone...' : 'Claude is finding the stacks...'; if (!AI.key || S.ai === false) return FIND.boxes ? 'found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + ' on this phone' + (cur ? '' : ', aim at one') : 'hold still to find the stacks'; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : FIND.boxes ? 'Claude found ' + FIND.boxes.length + (FIND.boxes.length === 1 ? ' stack' : ' stacks') + (FIND.boxes.length ? ', aim at one' : '') : '';
   if (s.reads.length) { const b = best(); return 'Claude ' + b.n + (b.low < b.high ? ' (' + b.low + ' to ' + b.high + ')' : '') + ' · ' + s.reads.length + (s.reads.length === 1 ? ' read' : ' reads') + (AI.busy ? ', refining' : '') + ' · measured ' + cur.exact.toFixed(1); }
   if (AI.busy) return 'Claude is counting...'; if (AI.err) return 'Claude: ' + AI.err; return 'hold steady, Claude starts in a moment'; }
 
@@ -384,18 +412,19 @@ async function startCam() { if (!navigator.mediaDevices || !navigator.mediaDevic
     if (cap.zoom && cap.zoom.max > cap.zoom.min) { const lv = [1, 2, 3, 5].filter(z => z >= cap.zoom.min && z <= cap.zoom.max); if (lv.length > 1) { let zi = 0; $('bZoom').hidden = false; $('bZoom').onclick = async () => { zi = (zi + 1) % lv.length; try { await track.applyConstraints({ advanced: [{ zoom: lv[zi] }] }); zoom = lv[zi]; $('bZoom').textContent = 'Zoom ' + lv[zi] + 'x'; hist = []; } catch (e) {} }; } }
     if (cap.torch) { let on = false; $('bTorch').hidden = false; $('bTorch').onclick = async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('bTorch').classList.toggle('on', on); } catch (e) {} }; } } catch (e) {} }
 startCam().catch(() => { noCam = 'Live camera is not available here. Tap Photo, then tap the stack in the picture.'; say(noCam); });
-requestAnimationFrame(loop);
-setInterval(() => { if (!AI.key || S.ai === false) return; if (still) { ctx.drawImage(still.img, 0, 0, still.w, still.h); step(grab(still.img, still.w, still.h)); drawOverlay(); showRead(); } else if (frozen) { ctx.drawImage(video, 0, 0, view.width, view.height); drawOverlay(); showRead(); } }, 400);
+requestAnimationFrame(loop); if (S.local === true) localStart();
+setInterval(() => { if ((!AI.key || S.ai === false) && S.local !== true) return; if (still) { ctx.drawImage(still.img, 0, 0, still.w, still.h); step(grab(still.img, still.w, still.h)); drawOverlay(); showRead(); } else if (frozen) { ctx.drawImage(video, 0, 0, view.width, view.height); drawOverlay(); showRead(); } }, 400);
 
 function drawSettings() { $('oAi').checked = S.ai !== false; $('keyNow').textContent = AI.key ? (AI.bad ? 'Saved key was not accepted' : 'Key saved on this phone') : 'No key saved'; $('bKeyDel').hidden = !AI.key;
   $('aiUse').textContent = AI.calls ? AI.calls + ' Claude reads since this page opened, ' + AI.tin.toLocaleString() + ' tokens in and ' + AI.tout.toLocaleString() + ' out, about $' + ((AI.tin * AI_IN + AI.tout * AI_OUT) / 1e6).toFixed(4) + ' at list price' : 'No Claude reads yet since this page opened';
-  $('oTilt').checked = S.tilt; $('oM3').checked = S.m3 !== false; $('oFull').checked = S.full !== false; $('calNow').textContent = 'Thickness ratio now ' + S.ratio.toFixed(4) + (Math.abs(S.ratio - RATIO0) < 1e-6 ? ' (default)' : ' (calibrated)');
+  $('oLocal').checked = S.local === true; $('localNow').textContent = S.local === true ? LOCAL.msg : ''; $('oTilt').checked = S.tilt; $('oM3').checked = S.m3 !== false; $('oFull').checked = S.full !== false; $('calNow').textContent = 'Thickness ratio now ' + S.ratio.toFixed(4) + (Math.abs(S.ratio - RATIO0) < 1e-6 ? ' (default)' : ' (calibrated)');
   $('tiltNow').textContent = pitch == null ? 'No tilt reading from this device, so the angle comes from the shape of the stack top.' : 'Camera is looking ' + Math.round(pitch) + ' degrees below level right now. Turn this off if counts jump around when you tilt the phone.';
   const pal = $('pal'); pal.textContent = ''; Object.keys(S.values).forEach(k => { const o = document.createElement('div'); o.className = 'opt'; const l = document.createElement('span'); l.className = 'l'; const d = document.createElement('i'); d.className = 'dot'; d.style.background = COLORS[k]; l.append(d, document.createTextNode(k)); const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.id = 'val-' + k; inp.value = S.values[k]; inp.oninput = () => { S.values[k] = parseFloat(inp.value) || 0; save(); }; o.append(l, inp); pal.append(o); }); }
 $('bCal').onclick = () => { const real = parseFloat($('calN').value); if (!cur || !(real > 0)) { $('calNow').textContent = 'Aim at a stack first, so there is a reading to calibrate.'; return; } S.ratio = Math.min(0.15, Math.max(0.03, S.ratio * cur.exact / real)); save(); hist = []; if (still) runStill(); drawSettings(); };
 $('bCalReset').onclick = () => { S.ratio = RATIO0; save(); hist = []; if (still) runStill(); drawSettings(); };
 $('bKey').onclick = () => { const v = $('aiKey').value.trim(); $('aiKey').value = ''; if (!v) return; AI.key = v; AI.bad = false; AI.err = ''; AI.sess = null; try { localStorage.setItem('chipaim.key', v); } catch (e) {} drawSettings(); };
 $('bKeyDel').onclick = () => { AI.key = ''; AI.bad = false; AI.err = ''; AI.sess = null; try { localStorage.removeItem('chipaim.key'); } catch (e) {} drawSettings(); };
+$('oLocal').onchange = e => { S.local = e.target.checked; save(); FIND.boxes = null; FIND.tries = 0; if (S.local) localStart(); drawSettings(); };
 $('oAi').onchange = e => { S.ai = e.target.checked; save(); AI.sess = null; };
 $('oTilt').onchange = e => { S.tilt = e.target.checked; save(); hist = []; };
 $('oM3').onchange = e => { S.m3 = e.target.checked; save(); hist = []; if (still) runStill(); };
