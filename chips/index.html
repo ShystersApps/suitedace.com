@@ -150,7 +150,7 @@ const Engine = (() => {
     if (cuts.length) { const Ds = [D]; for (let i = 0; i < edges.length - 1; i++) { const a = edges[i], e = edges[i + 1]; if (a === xa) continue; const ja = a + 0.15 * (e - a), jb = e - 0.15 * (e - a); let t2 = 1e9, b2 = -1;
         for (let x = a; x < e; x++) if (top0[x] >= 0 && x >= ja && x < jb) { if (top0[x] < t2) t2 = top0[x]; if (bot0[x] > b2) b2 = bot0[x]; } if (b2 < 0) continue; const h2 = b2 - t2 + 1, w2 = new Int32Array(h2);
         for (let x = a; x < e; x++) { if (top0[x] < 0) continue; for (let y = Math.max(t2, top0[x]); y <= Math.min(b2, bot0[x]); y++) w2[y - t2]++; }
-        const m2 = median(w2), bd = []; for (let k = 0; k < h2; k++) if (w2[k] > 0.5 * m2) bd.push(w2[k]); bd.sort((x, y) => x - y); const D2 = bd.length ? bd[Math.min(bd.length - 1, Math.floor(0.85 * bd.length))] : 0; if (D2 >= 12 && h2 > 0.3 * sh) Ds.push(D2); }
+        const m2 = median(w2), bd = []; for (let k = 0; k < h2; k++) if (w2[k] > 0.5 * m2) bd.push(w2[k]); bd.sort((x, y) => x - y); const D2 = bd.length ? bd[Math.min(bd.length - 1, Math.floor(0.85 * bd.length))] : 0; if (D2 >= 0.6 * D && D2 <= 1.7 * D && h2 >= 0.5 * sh && h2 <= 1.8 * sh) Ds.push(D2); } // only neighbours that look like a stack of the same chips
       Ds.sort((x, y) => x - y); D = Ds.length % 2 ? Ds[Ds.length >> 1] : Math.round((Ds[Ds.length / 2 - 1] + Ds[Ds.length / 2]) / 2); }
     // camera angle from how fast the silhouette widens at the round top and narrows at the round bottom
     const reach = (from, dir, f) => { for (let k = from, n = 0; k >= 0 && k < sh; k += dir, n++) if (rw[k] >= f * D) return n; return null; };
