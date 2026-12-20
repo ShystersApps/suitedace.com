@@ -69,7 +69,13 @@
   <h3>Camera angle</h3>
   <div class="opt"><span class="l">Use the phone's tilt sensor</span><input id="oTilt" type="checkbox"></div>
   <div class="opt"><span class="l">Full-stack rule: a single stack measuring 18 to 21 counts as 20</span><input id="oFull" type="checkbox"></div>
+  <div class="opt"><span class="l">3D table model: place the stack on the table plane using the tilt sensor</span><input id="oM3" type="checkbox"></div>
   <p class="help" id="tiltNow"></p>
+  <h3>Claude second opinion</h3>
+  <p class="help">Optional. With your own Anthropic API key saved here, holding the crosshair steady on a stack sends a small crop of it, plus the measurements, to Claude, which keeps refining the count while you hold. The key is stored only on this phone and is sent only to api.anthropic.com. Each read is billed to your Anthropic account.</p>
+  <div class="opt"><span class="l" id="keyNow"></span><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..." style="width:9.5em"><button id="bKey">Save</button></div>
+  <div class="opt"><span class="l">Ask Claude automatically when the aim holds steady</span><input id="oAi" type="checkbox"></div>
+  <div class="opt"><span class="l" id="aiUse"></span><button id="bKeyDel">Forget key</button></div>
   <h3>Chip values by color</h3>
   <div id="pal"></div>
   <button class="close" id="bClose">Done</button>
@@ -132,13 +138,21 @@ const Engine = (() => {
     for (let x = Math.round(0.12 * bw); x < Math.round(0.88 * bw); x++) { if (Math.min(lm[x], rm[x]) - bs[x] > thr) { let best = x, bp = 0; while (x < bw - 1 && Math.min(lm[x], rm[x]) - bs[x] > thr) { const p = Math.min(lm[x], rm[x]) - bs[x]; if (p > bp) { bp = p; best = x; } x++; } cuts.push(best); } }
     const edges = [0].concat(cuts, [bw]); let xa = 0, xb = bw; const al = Math.min(bw - 1, Math.max(0, sx - x0));
     for (let i = 0; i < edges.length - 1; i++) if (al >= edges[i] && al < edges[i + 1]) { xa = edges[i]; xb = edges[i + 1]; }
+    const top0 = top.slice(), bot0 = bot.slice();
     let ty = 1e9, by = -1, A = 0; const ia = cuts.length ? xa + 0.15 * (xb - xa) : xa, ib = cuts.length ? xb - 0.15 * (xb - xa) : xb; for (let x = xa; x < xb; x++) { if (top[x] < 0) continue; if (x >= ia && x < ib) { if (top[x] < ty) ty = top[x]; if (bot[x] > by) by = bot[x]; } }
     for (let x = xa; x < xb; x++) { if (top[x] < 0) continue; if (top[x] < ty) top[x] = ty; if (bot[x] > by) bot[x] = by; if (bot[x] >= top[x]) A += bot[x] - top[x] + 1; else top[x] = -1; }
     if (by < 0) return null; const sh = by - ty + 1;
     // row widths of the solid silhouette
     const rw = new Int32Array(sh), rl = new Int32Array(sh).fill(1e9), rr = new Int32Array(sh).fill(-1);
     for (let x = xa; x < xb; x++) { if (top[x] < 0) continue; for (let y = top[x]; y <= bot[x]; y++) { const k = y - ty; rw[k]++; if (x < rl[k]) rl[k] = x; if (x > rr[k]) rr[k] = x; } }
-    const medW = median(rw), body = []; for (let k = 0; k < sh; k++) if (rw[k] > 0.5 * medW) body.push(rw[k]); body.sort((x, y) => x - y); const D = body[Math.min(body.length - 1, Math.floor(0.85 * body.length))]; if (D < 12) return null;
+    const medW = median(rw), body = []; for (let k = 0; k < sh; k++) if (rw[k] > 0.5 * medW) body.push(rw[k]); body.sort((x, y) => x - y); let D = body[Math.min(body.length - 1, Math.floor(0.85 * body.length))]; if (D < 12) return null; const Down = D;
+    // touching stacks are made of the same chips, so they share one chip width: measure each neighbour's width the same way and use the middle value for all of them.
+    // (each stack's own width is unreliable where the split between stacks is rough, and a taller stack must never count lower than a shorter one beside it)
+    if (cuts.length) { const Ds = [D]; for (let i = 0; i < edges.length - 1; i++) { const a = edges[i], e = edges[i + 1]; if (a === xa) continue; const ja = a + 0.15 * (e - a), jb = e - 0.15 * (e - a); let t2 = 1e9, b2 = -1;
+        for (let x = a; x < e; x++) if (top0[x] >= 0 && x >= ja && x < jb) { if (top0[x] < t2) t2 = top0[x]; if (bot0[x] > b2) b2 = bot0[x]; } if (b2 < 0) continue; const h2 = b2 - t2 + 1, w2 = new Int32Array(h2);
+        for (let x = a; x < e; x++) { if (top0[x] < 0) continue; for (let y = Math.max(t2, top0[x]); y <= Math.min(b2, bot0[x]); y++) w2[y - t2]++; }
+        const m2 = median(w2), bd = []; for (let k = 0; k < h2; k++) if (w2[k] > 0.5 * m2) bd.push(w2[k]); bd.sort((x, y) => x - y); const D2 = bd.length ? bd[Math.min(bd.length - 1, Math.floor(0.85 * bd.length))] : 0; if (D2 >= 0.6 * D && D2 <= 1.7 * D && h2 >= 0.5 * sh && h2 <= 1.8 * sh) Ds.push(D2); } // only neighbours that look like a stack of the same chips
+      Ds.sort((x, y) => x - y); D = Ds.length % 2 ? Ds[Ds.length >> 1] : Math.round((Ds[Ds.length / 2 - 1] + Ds[Ds.length / 2]) / 2); }
     // camera angle from how fast the silhouette widens at the round top and narrows at the round bottom
     const reach = (from, dir, f) => { for (let k = from, n = 0; k >= 0 && k < sh; k += dir, n++) if (rw[k] >= f * D) return n; return null; };
     const t6 = reach(0, 1, 0.6), t9 = reach(0, 1, 0.95), u6 = reach(sh - 1, -1, 0.6), u9 = reach(sh - 1, -1, 0.95);
@@ -148,6 +162,17 @@ const Engine = (() => {
     let q = opts.q != null ? opts.q(((ty + by) / 2) / H) : qImg, qFrom = opts.q != null ? 'tilt' : 'shape'; if (q == null) { q = 0.42; qFrom = 'guess'; }
     q = Math.min(0.92, Math.max(0.03, q));
     const b = q * D / 2, per = D * opts.ratio * Math.sqrt(1 - q * q), Na = (A / D - (Math.PI / 2) * b) / per, Nh = (sh - 2 * b) / per, Hs = sh - 2 * b, N = Nh;
+    // 3D table model (needs the real camera angle): the table is a flat plane, the camera looks down at it by `pitch`,
+    // and the stack is a cylinder one chip wide standing on the plane. Three things are read off the picture: the row of the
+    // front bottom edge, the row of the back top edge, and the width in pixels. Three unknowns are solved from them: camera
+    // height above the table, distance to the stack, and stack height, all in chip widths. Perspective is exact, so near and
+    // far stacks, and tall stacks whose top is closer to the lens than their base, are all measured on one real-world scale.
+    let N3 = null, m3 = null;
+    if (opts.cam && opts.cam.p != null) { const f = opts.cam.f, p = opts.cam.p * Math.PI / 180, thB = p + Math.atan((by + 0.5 - H / 2) / f), thT = p + Math.atan((ty - 0.5 - H / 2) / f);
+      if (thT > 0.03 && thB > thT + 0.01 && thB < 1.5) { const tb = Math.tan(thB), tt = Math.tan(thT);
+        const at = h => { const dc = h / tb + 0.5, T = h - tt * (dc + 0.5), zm = h - T, R = Math.hypot(dc, zm); /* the measured width is the widest part of the silhouette, which is the top chip, the one nearest the lens */ return { dc, T, Dp: f / (R * Math.cos(Math.atan2(zm, dc) - p)) }; };
+        let lo = 0.3, hi = 400; for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (at(mid).Dp > D) lo = mid; else hi = mid; }
+        const h = (lo + hi) / 2, r = at(h); if (h > 0.35 && h < 390 && r.T > 0) { N3 = r.T / opts.ratio; m3 = { h, dist: r.dc, T: r.T }; } } }
     // colours: vote per row in the side region
     const d = img.data, rows = { yellow: 0, blue: 0, green: 0, lavender: 0 }; let nrows = 0, last = null;
     for (let k = Math.min(sh - 1, Math.round(2 * b)); k < sh; k++) { if (rw[k] < 0.5 * medW) continue; const c = { yellow: 0, blue: 0, green: 0, lavender: 0 }, y = ty + k;
@@ -155,7 +180,7 @@ const Engine = (() => {
         if (h >= 36 && h < 68 && s > 0.5) c.yellow++; else if (h >= 185 && h < 235 && s > 0.2 && v > 0.45) c.blue++; else if (h >= 120 && h < 185 && s > 0.25) c.green++; else if (h >= 235 && h < 300 && s > 0.08 && s < 0.45 && v > 0.45) c.lavender++; }
       let w = null; for (const key in c) if (c[key] >= 0.12 * rw[k] && (!w || c[key] > c[w])) w = key; if (!w) w = last; if (w) { rows[w]++; nrows++; last = w; } }
     const ox = [], ot = [], ob = []; for (let x = xa; x < xb; x++) if (top[x] >= 0) { ox.push(x0 + x); ot.push(top[x]); ob.push(bot[x]); }
-    return { ox, ot, ob, N, Na, Nh, D, q, qImg, bTop, bBot, A, sh, qFrom, Hs, cuts: cuts.length, touches, box: [x0 + xa, ty, x0 + xb, by], rows, nrows, fill: A / ((xb - xa) * sh) };
+    return { ox, ot, ob, N, Na, Nh, D, q, qImg, bTop, bBot, A, sh, qFrom, Hs, cuts: cuts.length, Down, N3, m3, touches, box: [x0 + xa, ty, x0 + xb, by], rows, nrows, fill: A / ((xb - xa) * sh) };
   }
   return { analyze, mask, close, open };
 })();
@@ -166,9 +191,9 @@ const $ = id => document.getElementById(id);
 const view = $('view'), ctx = view.getContext('2d');
 const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
 const video = document.createElement('video'); video.playsInline = true; video.muted = true;
-const COLORS = { lavender: '#b9a8e0', blue: '#69b6ea', yellow: '#f2d23c', green: '#2f9e57' };
+const COLORS = { lavender: '#b9a8e0', blue: '#69b6ea', yellow: '#f2d23c', green: '#2f9e57', black: '#222' };
 const RATIO0 = 0.0667; // chip thickness / width, measured from a hand-counted stack of these chips
-let S = { ratio: RATIO0, tilt: true, values: { lavender: 0.25, blue: 1, yellow: 5, green: 25 } };
+let S = { ratio: RATIO0, tilt: true, ai: true, values: { lavender: 0.25, blue: 1, yellow: 5, green: 25, black: 100 } };
 try { const j = JSON.parse(localStorage.getItem('chipaim.v1') || 'null'); if (j) S = Object.assign(S, j, { values: Object.assign(S.values, j.values) }); } catch (e) {}
 const save = () => { try { localStorage.setItem('chipaim.v1', JSON.stringify(S)); } catch (e) {} };
 let live = false, frozen = false, still = null, track = null, zoom = 1, aim = { x: 0.5, y: 0.5 }, hist = [], cur = null, raw = null, tally = [], lastRun = 0, pitch = null, scale = 1;
@@ -176,17 +201,91 @@ const say = t => { $('msg').textContent = t; };
 const money = v => '$' + (Math.round(v * 100) / 100).toLocaleString();
 const confColor = c => c >= 75 ? '#39d98a' : c >= 50 ? '#ffc542' : '#ff6b6b';
 
+
+/* ============ Claude second opinion ============
+   The script finds and measures the stack. Once the same stack has stayed in the crosshair for about
+   1.5 s, a small crop plus the measurements go to Claude (straight from this page, with the key saved on
+   this phone). While the aim stays on that stack it asks again with fresh frames, up to 4 reads, and the
+   shown count is the middle of the reads. Moving to another stack starts over. */
+const AI = { key: '', sess: null, busy: false, wait: 0, bad: false, err: '', calls: 0, tin: 0, tout: 0, stamps: [] };
+try { AI.key = localStorage.getItem('chipaim.key') || ''; } catch (e) {}
+const AI_MODEL = 'claude-haiku-5-5', AI_IN = 0.10, AI_OUT = 0.50; // list price, dollars per million tokens
+const AI_SYS = `You count poker chips for a house dealer from one small photo crop. The stack to count is the one at the centre of the crop. Other stacks, hands, cups or phones near the edges are not part of it.
+
+A measuring script has already looked at the stack. Its numbers come with the photo. The script measures the silhouette height against the chip width and the camera angle. It is good on one clean stack on dark felt, and it is fooled when two stacks touch, when something behind the stack has a similar colour, when the stack is very short, or when the camera angle was guessed. Treat its number as one witness, and decide from what you see.
+
+How to count: count the chip edges you can see on the side of the stack, then cross-check against the height (about 13 to 15 chips per chip-width of height when seen from the side, fewer as the camera looks down more). Counting edges on a tall stack usually comes out 2 to 3 low, because the lower chips compress.
+
+Rules from the dealer. Use them to settle a close call, never to override what is plainly visible:
+- A full stack is 20 chips. A neat standing stack that counts between 16 and 21 is most likely a full 20.
+- Dealers cut chips out in short piles of 5, and greens sometimes in piles of 4. Do not force a pile to 5: compare heights, a front pile can be taller than the ones behind.
+- Piles cut side by side are normally level. A chip lying flat across two piles proves the piles under it are the same height, and that chip is an extra chip to count.
+
+Chip colours at this table: lavender, light blue, yellow, green, black. Give the colour split of the centre stack. The colour counts must add up to count. low and high are the smallest and largest counts you think are plausible. confidence is 0 to 100 that count is exactly right. note is one short plain sentence on what made it easy or hard.`;
+const AI_SCHEMA = { type: 'object', additionalProperties: false, required: ['count', 'low', 'high', 'confidence', 'lavender', 'blue', 'yellow', 'green', 'black', 'note'],
+  properties: { count: { type: 'integer' }, low: { type: 'integer' }, high: { type: 'integer' }, confidence: { type: 'integer' }, lavender: { type: 'integer' }, blue: { type: 'integer' }, yellow: { type: 'integer' }, green: { type: 'integer' }, black: { type: 'integer' }, note: { type: 'string' } } };
+function aiCrop() { // the stack plus a margin, from the full-resolution frame, long side 560 px at most
+  const src = still ? still.img : video, nw = still ? still.img.naturalWidth : video.videoWidth, k = nw / work.width, [x0, y0, x1, y1] = cur.box, m = 0.35 * Math.max(x1 - x0, y1 - y0);
+  const cx0 = Math.max(0, x0 - m), cy0 = Math.max(0, y0 - m), cx1 = Math.min(work.width, x1 + m), cy1 = Math.min(work.height, y1 + m), cw = (cx1 - cx0) * k, ch = (cy1 - cy0) * k, z = Math.min(1, 560 / Math.max(cw, ch));
+  const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(cw * z)); c.height = Math.max(8, Math.round(ch * z)); c.getContext('2d').drawImage(src, cx0 * k, cy0 * k, cw, ch, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1]; }
+function aiFacts() { const mix = Object.keys(cur.mix).map(k => k + ' ' + cur.mix[k]).join(', ');
+  return 'Script measurements for the centre stack:\n- measured count ' + cur.exact.toFixed(1) + ' chips (shown to the dealer as ' + cur.n + (cur.full ? ', rounded by the full-stack rule' : '') + '), script confidence ' + cur.conf + '%\n- camera angle: ' + (cur.qFrom === 'tilt' ? cur.el + ' degrees above the table plane, from the phone tilt sensor' : 'unknown, guessed as ' + cur.el + ' degrees, so the measured count may be off by several chips') +
+    '\n- silhouette ' + Math.round(raw.D) + ' px wide and ' + Math.round(raw.sh) + ' px tall in a ' + work.width + ' x ' + work.height + ' frame\n- colours seen on the side: ' + mix +
+    '\n- ' + (raw.cuts ? 'the script thinks ' + (raw.cuts + 1) + ' stacks are touching here and measured only the one under the crosshair' : 'the script saw one stack, no touching neighbour') + (raw.touches ? '\n- the shape runs off the edge of the frame, so the measurement is unreliable' : '') +
+    '\n\nCount the chips in the centre stack.'; }
+async function askClaude(s) { AI.busy = true; AI.err = ''; s.sent++; AI.stamps.push(Date.now()); let body;
+  try { body = JSON.stringify({ model: AI_MODEL, max_tokens: 2000, system: AI_SYS, output_config: { effort: 'low', format: { type: 'json_schema', schema: AI_SCHEMA } },
+      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: aiCrop() } }, { type: 'text', text: aiFacts() }] }] }); } catch (e) { AI.busy = false; AI.err = 'could not grab the picture'; return; }
+  try { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, body, headers: { 'content-type': 'application/json', 'x-api-key': AI.key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' } }); clearTimeout(to);
+    let j = null; try { j = await res.json(); } catch (e) {}
+    if (!res.ok) { const why = j && j.error && j.error.message ? String(j.error.message).slice(0, 90) : 'error ' + res.status;
+      if (res.status === 401 || res.status === 403) { AI.bad = true; AI.err = 'key was not accepted, check it in Settings'; }
+      else if (res.status === 429 || res.status === 529) { AI.wait = Date.now() + 15000; AI.err = 'busy, trying again shortly'; }
+      else { AI.wait = Date.now() + 8000; AI.err = why; } return; }
+    AI.calls++; if (j.usage) { AI.tin += (j.usage.input_tokens || 0) + (j.usage.cache_read_input_tokens || 0) + (j.usage.cache_creation_input_tokens || 0); AI.tout += j.usage.output_tokens || 0; }
+    if (j.stop_reason === 'refusal') { AI.err = 'declined this picture'; return; }
+    if (j.stop_reason === 'max_tokens') { AI.err = 'answer was cut short'; return; }
+    const tb = (j.content || []).find(b => b.type === 'text'), a = tb ? JSON.parse(tb.text) : null;
+    if (!a || !(a.count >= 0) || a.count > 200) { AI.err = 'unreadable answer'; return; }
+    const mix = {}; ['lavender', 'blue', 'yellow', 'green', 'black'].forEach(k => { if (a[k] > 0) mix[k] = Math.round(a[k]); });
+    s.reads.push({ n: Math.round(a.count), low: Math.round(a.low), high: Math.round(a.high), conf: Math.min(99, Math.max(1, Math.round(a.confidence))), mix, note: String(a.note || '').slice(0, 140) });
+  } catch (e) { AI.wait = Date.now() + 6000; AI.err = e && e.name === 'AbortError' ? 'took too long' : 'no connection to Claude'; }
+  finally { AI.busy = false; s.last = performance.now(); } }
+function aiTick() { const now = performance.now(); if (!AI.key || AI.bad || S.ai === false) { AI.sess = null; return; }
+  if (!cur) { if (AI.sess && now - AI.sess.seen > 1200) AI.sess = null; return; }
+  const cx = (cur.box[0] + cur.box[2]) / 2 / work.width, cy = (cur.box[1] + cur.box[3]) / 2 / work.height, w = (cur.box[2] - cur.box[0]) / work.width, s = AI.sess;
+  if (!s || Math.hypot(cx - s.cx, cy - s.cy) > Math.max(0.08, 0.6 * w)) { AI.sess = { cx, cy, t0: now, seen: now, reads: [], sent: 0, last: 0 }; AI.err = ''; return; }
+  s.seen = now; s.cx += (cx - s.cx) * 0.2; s.cy += (cy - s.cy) * 0.2; const fixed = !!still || frozen;
+  if (AI.busy || s.sent >= (fixed ? 1 : 4) || now - s.t0 < 1500 || (s.sent && now - s.last < 700) || Date.now() < AI.wait || (!fixed && hist.length < 6)) return;
+  AI.stamps = AI.stamps.filter(t => Date.now() - t < 60000); if (AI.stamps.length >= 20) { AI.err = 'paused, 20 reads in the last minute'; return; }
+  askClaude(s); }
+setInterval(aiTick, 250);
+// the number to show and to add to the tally: Claude's when it has answered for this stack, else the script's
+function best() { if (!cur) return null; const s = AI.sess, rs = s ? s.reads : [];
+  if (!rs.length) return { n: cur.n, conf: cur.conf, mix: cur.mix, value: cur.value, ai: 0 };
+  const ns = rs.map(r => r.n).sort((a, b) => a - b), n = ns[(ns.length - 1) >> 1], same = rs.filter(r => r.n === n), pick = same[same.length - 1];
+  let conf = rs.reduce((a, r) => a + r.conf, 0) / rs.length; if (rs.length > 1) conf += same.length === rs.length ? 6 : -rs.reduce((a, r) => a + (Math.abs(r.n - n) > 1 ? 6 : r.n !== n ? 2 : 0), 0); if (Math.abs(n - cur.exact) <= 1.5) conf += 4; conf = Math.round(Math.min(97, Math.max(5, conf)));
+  let value = 0; for (const k in pick.mix) value += pick.mix[k] * (S.values[k] || 0);
+  return { n, conf, mix: pick.mix, value, ai: rs.length, low: Math.min(...rs.map(r => r.low)), high: Math.max(...rs.map(r => r.high)), note: pick.note }; }
+function aiLine() { if (!AI.key || S.ai === false) return ''; if (AI.bad) return 'Claude: ' + AI.err; const s = AI.sess; if (!cur || !s) return AI.err ? 'Claude: ' + AI.err : '';
+  if (s.reads.length) { const b = best(); return 'Claude ' + b.n + (b.low < b.high ? ' (' + b.low + ' to ' + b.high + ')' : '') + ' · ' + s.reads.length + (s.reads.length === 1 ? ' read' : ' reads') + (AI.busy ? ', refining' : '') + ' · measured ' + cur.exact.toFixed(1); }
+  if (AI.busy) return 'Claude is counting...'; if (AI.err) return 'Claude: ' + AI.err; return 'hold steady, Claude starts in a moment'; }
+
 // phone tilt: beta is 90 with the phone upright (camera looking level) and 0 lying flat (camera looking straight down)
 addEventListener('deviceorientation', e => { if (e.beta != null) pitch = Math.min(90, Math.max(0, 90 - e.beta)); });
 const upright = () => !(screen.orientation && screen.orientation.angle);
 function qFn() { const p = still ? still.pitch : (upright() ? pitch : null), z = still ? (still.zoom || 1) : zoom; if (!S.tilt || p == null) return null;
   return yFrac => { const f = 0.75 * z, el = p + Math.atan((yFrac - 0.5) / f) * 180 / Math.PI; return Math.sin(Math.min(80, Math.max(2, el)) * Math.PI / 180); }; }
 
+function camFn(H) { const p = still ? still.pitch : (upright() ? pitch : null), z = still ? (still.zoom || 1) : zoom; return S.tilt && S.m3 !== false && p != null ? { p, f: 0.75 * z * H } : null; }
 function grab(src, sw, sh) { scale = Math.min(1, 640 / Math.max(sw, sh)); work.width = Math.round(sw * scale); work.height = Math.round(sh * scale); wctx.drawImage(src, 0, 0, work.width, work.height); return wctx.getImageData(0, 0, work.width, work.height); }
 function mixOf(r, n) { const out = {}; if (!r.nrows) return { yellow: n }; let left = n, keys = Object.keys(r.rows).filter(k => r.rows[k] > 0).sort((a, b) => r.rows[b] - r.rows[a]);
   keys.forEach((k, i) => { const c = i === keys.length - 1 ? left : Math.min(left, Math.round(n * r.rows[k] / r.nrows)); if (c > 0) out[k] = c; left -= c; }); return out; }
 function step(img) {
-  raw = Engine.analyze(img, Math.round(aim.x * img.width), Math.round(aim.y * img.height), { ratio: S.ratio, q: qFn() });
+  raw = Engine.analyze(img, Math.round(aim.x * img.width), Math.round(aim.y * img.height), { ratio: S.ratio, q: qFn(), cam: camFn(img.height) });
+  if (raw && raw.N3 != null && raw.N3 > 0.4) { raw.Nflat = raw.N; raw.N = raw.N3; raw.is3 = true; }
   if (!raw || !(raw.N > 0.4) || raw.N > 80 || raw.nrows < 0.35 * Math.max(1, raw.Hs)) { hist = []; cur = null; return; }
   hist.push(raw.N); if (hist.length > 8) hist.shift();
   const med = hist.slice().sort((a, b) => a - b)[hist.length >> 1], full = S.full !== false && raw.cuts === 0 && med >= 18 && med <= 21.5, n = full ? 20 : Math.max(1, Math.round(med));
@@ -194,29 +293,30 @@ function step(img) {
   let conf = 62 + (still ? 0 : Math.max(-22, 18 - 22 * sd)) + (raw.qFrom === 'tilt' ? 8 : raw.qFrom === 'guess' ? -18 : 0) - (raw.touches ? 25 : 0) - (raw.cuts ? 12 : 0) - (raw.D < 28 ? 15 : 0) - (Math.abs(raw.Na - raw.Nh) > 0.25 * raw.Nh ? 12 : 0) - (raw.N < 5 ? 15 : 0) - (!still && hist.length < 4 ? 15 : 0);
   conf = Math.round(Math.min(92, Math.max(5, conf)));
   const mix = mixOf(raw, n); let value = 0; for (const k in mix) value += mix[k] * (S.values[k] || 0);
-  cur = { n, exact: med, conf, mix, value, box: raw.box, ox: raw.ox, ot: raw.ot, ob: raw.ob, full, qFrom: raw.qFrom, el: Math.round(Math.asin(raw.q) * 180 / Math.PI) };
+  cur = { n, exact: med, conf, mix, value, box: raw.box, ox: raw.ox, ot: raw.ot, ob: raw.ob, full, is3: !!raw.is3, flat: raw.Nflat, qFrom: raw.qFrom, el: Math.round(Math.asin(raw.q) * 180 / Math.PI) };
 }
-function drawOverlay() { const k = view.width / work.width, ax = aim.x * view.width, ay = aim.y * view.height, r = view.width / 22; ctx.lineWidth = Math.max(2, view.width / 320);
+function drawOverlay() { const B = best(), al = aiLine(), k = view.width / work.width, ax = aim.x * view.width, ay = aim.y * view.height, r = view.width / 22; ctx.lineWidth = Math.max(2, view.width / 320);
   if (cur && cur.ox && cur.ox.length > 2) { const c = confColor(cur.conf), n = cur.ox.length; ctx.beginPath(); ctx.moveTo(cur.ox[0] * k, cur.ot[0] * k);
     for (let i = 1; i < n; i++) ctx.lineTo((cur.ox[i] + 0.5) * k, cur.ot[i] * k); for (let i = n - 1; i >= 0; i--) ctx.lineTo((cur.ox[i] + 0.5) * k, (cur.ob[i] + 1) * k); ctx.closePath();
     ctx.globalAlpha = 0.28; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, view.width / 200); ctx.stroke(); ctx.lineWidth = Math.max(2, view.width / 320);
-    const [bx0, by0, bx1] = cur.box, fs = Math.max(22, view.width / 14), label = String(cur.n); ctx.font = '700 ' + fs + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; const lx = (bx0 + bx1) / 2 * k, ly = Math.max(fs + 4, by0 * k - 8);
+    const [bx0, by0, bx1] = cur.box, fs = Math.max(22, view.width / 14), label = String(B.n); ctx.font = '700 ' + fs + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; const lx = (bx0 + bx1) / 2 * k, ly = Math.max(fs + 4, by0 * k - 8);
     ctx.lineWidth = fs / 6; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(label, lx, ly); ctx.fillStyle = c; ctx.fillText(label, lx, ly); ctx.lineWidth = Math.max(2, view.width / 320); }
   ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(ax, ay, r, 0, 7); ctx.moveTo(ax - r * 1.6, ay); ctx.lineTo(ax - r * 0.4, ay); ctx.moveTo(ax + r * 0.4, ay); ctx.lineTo(ax + r * 1.6, ay); ctx.moveTo(ax, ay - r * 1.6); ctx.lineTo(ax, ay - r * 0.4); ctx.moveTo(ax, ay + r * 0.4); ctx.lineTo(ax, ay + r * 1.6); ctx.stroke();
   // heads-up display: big count, confidence and running total, drawn on the video itself
-  const w = view.width, u = w / 100, px = 2.5 * u, py = 2.5 * u, pw = 50 * u, tn = tally.reduce((a, t) => a + t.n, 0), tv = tally.reduce((a, t) => a + t.value, 0), ph = (tally.length ? 33 : 26) * u;
+  const w = view.width, u = w / 100, px = 2.5 * u, py = 2.5 * u, pw = (al ? 62 : 50) * u, tn = tally.reduce((a, t) => a + t.n, 0), tv = tally.reduce((a, t) => a + t.value, 0), ph = ((tally.length ? 33 : 26) + (al ? 6.5 : 0)) * u;
   ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 2 * u); else ctx.rect(px, py, pw, ph); ctx.fill();
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; const c2 = cur ? confColor(cur.conf) : '#93a199';
-  ctx.font = '800 ' + 15 * u + 'px system-ui, sans-serif'; ctx.fillStyle = cur ? '#fff' : '#93a199'; ctx.fillText(cur ? String(cur.n) : '--', px + 2.5 * u, py + 14.5 * u);
-  const nw = ctx.measureText(cur ? String(cur.n) : '--').width; ctx.font = '600 ' + 4.2 * u + 'px system-ui, sans-serif'; ctx.fillStyle = '#cfd8d2'; ctx.fillText(cur ? 'chips' : '', px + 4 * u + nw, py + 14.5 * u);
-  ctx.font = '700 ' + 5.2 * u + 'px system-ui, sans-serif'; ctx.fillStyle = c2; ctx.fillText(cur ? cur.conf + '% sure · ' + money(cur.value) : 'no stack in the crosshair', px + 2.5 * u, py + 22 * u);
-  if (tally.length) { ctx.font = '600 ' + 4.4 * u + 'px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('Total ' + tn + ' chips · ' + money(tv) + ' · ' + tally.length + (tally.length === 1 ? ' stack' : ' stacks'), px + 2.5 * u, py + 29.5 * u); }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; const c2 = cur ? confColor(B.conf) : '#93a199';
+  ctx.font = '800 ' + 15 * u + 'px system-ui, sans-serif'; ctx.fillStyle = cur ? '#fff' : '#93a199'; ctx.fillText(cur ? String(B.n) : '--', px + 2.5 * u, py + 14.5 * u);
+  const nw = ctx.measureText(cur ? String(B.n) : '--').width; ctx.font = '600 ' + 4.2 * u + 'px system-ui, sans-serif'; ctx.fillStyle = '#cfd8d2'; ctx.fillText(cur ? (B.ai ? 'chips · Claude' : 'chips') : '', px + 4 * u + nw, py + 14.5 * u);
+  ctx.font = '700 ' + 5.2 * u + 'px system-ui, sans-serif'; ctx.fillStyle = c2; ctx.fillText(cur ? B.conf + '% sure · ' + money(B.value) : 'no stack in the crosshair', px + 2.5 * u, py + 22 * u);
+  if (al) { ctx.font = '600 ' + 3.6 * u + 'px system-ui, sans-serif'; ctx.fillStyle = '#9fd0ff'; ctx.fillText(al, px + 2.5 * u, py + 28 * u, pw - 5 * u); }
+  if (tally.length) { ctx.font = '600 ' + 4.4 * u + 'px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('Total ' + tn + ' chips · ' + money(tv) + ' · ' + tally.length + (tally.length === 1 ? ' stack' : ' stacks'), px + 2.5 * u, py + (al ? 36 : 29.5) * u); }
 }
 function showRead() { const R = $('read'), C = $('conf'); R.textContent = ''; C.textContent = '';
   const b = document.createElement('b'), sp = document.createElement('span');
   if (!cur) { b.textContent = '--'; sp.textContent = 'Put the crosshair on one stack' + (still ? '' : pitch != null && upright() && S.tilt ? ' · tilt sensor on, ' + Math.round(pitch) + '° down' : ' · no tilt reading, angle is guessed'); R.append(b, sp); return; }
-  b.textContent = cur.n; sp.textContent = Object.keys(cur.mix).map(k => k + ' ' + cur.mix[k]).join(', ') + ' · ' + money(cur.value) + ' · measured ' + cur.exact.toFixed(1) + (cur.full ? ', full stack' : '') + ' · ' + (cur.qFrom === 'tilt' ? 'angle ' + cur.el + '°' : 'angle guessed'); R.append(b, sp);
-  C.textContent = cur.conf + '%'; C.style.color = confColor(cur.conf); const s2 = document.createElement('span'); s2.textContent = 'confidence'; C.append(s2); }
+  const B = best(); b.textContent = B.n; sp.textContent = (B.ai ? 'Claude · ' : '') + Object.keys(B.mix).map(k => k + ' ' + B.mix[k]).join(', ') + ' · ' + money(B.value) + ' · measured ' + cur.exact.toFixed(1) + (cur.full ? ', full stack' : '') + (cur.is3 ? ' · 3D table model (flat formula ' + cur.flat.toFixed(1) + ')' : '') + ' · ' + (cur.qFrom === 'tilt' ? 'angle ' + cur.el + '°' : 'angle guessed'); if (B.ai && B.note) sp.textContent += ' · ' + B.note; R.append(b, sp);
+  C.textContent = B.conf + '%'; C.style.color = confColor(B.conf); const s2 = document.createElement('span'); s2.textContent = 'confidence'; C.append(s2); }
 function showTally() { const T = $('tally'); T.textContent = ''; if (!tally.length) return; let n = 0, v = 0;
   tally.forEach((t, i) => { n += t.n; v += t.value; const r = document.createElement('div'); r.className = 'row'; const b = document.createElement('b'); b.textContent = t.n; const s = document.createElement('span'); s.textContent = 'Stack ' + (i + 1) + ' · ' + Object.keys(t.mix).map(k => k + ' ' + t.mix[k]).join(', ') + ' · ' + t.conf + '%'; const m = document.createElement('div'); m.textContent = money(t.value); r.append(b, s, m); T.append(r); });
   const r = document.createElement('div'); r.className = 'row sum'; const b = document.createElement('b'); b.textContent = n; const s = document.createElement('span'); s.textContent = 'chips in ' + tally.length + ' stacks'; const m = document.createElement('div'); m.textContent = money(v); r.append(b, s, m); T.prepend(r); }
@@ -229,12 +329,12 @@ function runStill() { view.width = still.w; view.height = still.h; ctx.drawImage
 view.addEventListener('pointerdown', e => { const r = view.getBoundingClientRect(); aim = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; hist = []; if (still) runStill(); });
 $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const img = new Image(); img.src = URL.createObjectURL(f); await img.decode(); const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)); still = { img, w: Math.round(img.naturalWidth * k), h: Math.round(img.naturalHeight * k) , pitch: (m => m ? +m[1] : null)(/tilt(\d+)/.exec(f.name || '')), zoom: (m => m ? +m[1] : 1)(/-z(\d+)/.exec(f.name || '')) }; $('bFreeze').textContent = live ? 'Back to live' : 'Clear photo'; $('bFreeze').classList.add('on'); runStill(); } catch (err) { say('Could not read that photo.'); } };
 $('bFreeze').onclick = () => { if (still) { still = null; frozen = false; hist = []; cur = null; $('bFreeze').textContent = 'Freeze'; $('bFreeze').classList.remove('on'); aim = { x: 0.5, y: 0.5 }; showRead(); say(live ? '' : noCam); if (!live) ctx.clearRect(0, 0, view.width, view.height); return; } if (!live) return; frozen = !frozen; $('bFreeze').classList.toggle('on', frozen); $('bFreeze').textContent = frozen ? 'Resume' : 'Freeze'; };
-$('bAdd').onclick = () => { if (!cur) { say('Nothing in the crosshair to add.'); setTimeout(() => say(''), 1500); return; } tally.push({ n: cur.n, mix: cur.mix, value: cur.value, conf: cur.conf }); showTally(); if (still) runStill(); };
+$('bAdd').onclick = () => { if (!cur) { say('Nothing in the crosshair to add.'); setTimeout(() => say(''), 1500); return; } const B = best(); tally.push({ n: B.n, mix: B.mix, value: B.value, conf: B.conf }); showTally(); if (still) runStill(); };
 $('bClear').onclick = () => { tally = []; showTally(); if (still) runStill(); };
 $('bSave').onclick = () => { const src = still ? still.img : video, w = still ? still.w : video.videoWidth, h = still ? still.h : video.videoHeight; if (!w) return; const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h);
   const base = 'chips-' + Date.now(), tag = !still && upright() && pitch != null ? '-tilt' + Math.round(pitch) + '-z' + zoom : still && still.pitch != null ? '-tilt' + Math.round(still.pitch) + '-z' + (still.zoom || 1) : '';
   const dl = (b, name) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove(); };
-  view.toBlob(b => dl(b, base + '-overlay' + (cur ? '-read' + cur.n : '-noread') + '.jpg'), 'image/jpeg', 0.9); // what you saw, with the highlight and count
+  view.toBlob(b => dl(b, base + '-overlay' + (cur ? '-read' + best().n + (best().ai ? '-claude' : '') : '-noread') + '.jpg'), 'image/jpeg', 0.9); // what you saw, with the highlight and count
   setTimeout(() => c.toBlob(b => { dl(b, base + tag + '.jpg'); say('Saved 2 pictures to Downloads: the clean frame and the overlay.'); setTimeout(() => say(''), 2200); }, 'image/jpeg', 0.92), 500); };
 
 let noCam = '';
@@ -246,13 +346,20 @@ async function startCam() { if (!navigator.mediaDevices || !navigator.mediaDevic
     if (cap.torch) { let on = false; $('bTorch').hidden = false; $('bTorch').onclick = async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('bTorch').classList.toggle('on', on); } catch (e) {} }; } } catch (e) {} }
 startCam().catch(() => { noCam = 'Live camera is not available here. Tap Photo, then tap the stack in the picture.'; say(noCam); });
 requestAnimationFrame(loop);
+setInterval(() => { if ((still || frozen) && AI.key && S.ai !== false) { const src = still ? still.img : video; ctx.drawImage(src, 0, 0, view.width, view.height); drawOverlay(); showRead(); } }, 400);
 
-function drawSettings() { $('oTilt').checked = S.tilt; $('oFull').checked = S.full !== false; $('calNow').textContent = 'Thickness ratio now ' + S.ratio.toFixed(4) + (Math.abs(S.ratio - RATIO0) < 1e-6 ? ' (default)' : ' (calibrated)');
+function drawSettings() { $('oAi').checked = S.ai !== false; $('keyNow').textContent = AI.key ? (AI.bad ? 'Saved key was not accepted' : 'Key saved on this phone') : 'No key saved'; $('bKeyDel').hidden = !AI.key;
+  $('aiUse').textContent = AI.calls ? AI.calls + ' Claude reads since this page opened, ' + AI.tin.toLocaleString() + ' tokens in and ' + AI.tout.toLocaleString() + ' out, about $' + ((AI.tin * AI_IN + AI.tout * AI_OUT) / 1e6).toFixed(4) + ' at list price' : 'No Claude reads yet since this page opened';
+  $('oTilt').checked = S.tilt; $('oM3').checked = S.m3 !== false; $('oFull').checked = S.full !== false; $('calNow').textContent = 'Thickness ratio now ' + S.ratio.toFixed(4) + (Math.abs(S.ratio - RATIO0) < 1e-6 ? ' (default)' : ' (calibrated)');
   $('tiltNow').textContent = pitch == null ? 'No tilt reading from this device, so the angle comes from the shape of the stack top.' : 'Camera is looking ' + Math.round(pitch) + ' degrees below level right now. Turn this off if counts jump around when you tilt the phone.';
   const pal = $('pal'); pal.textContent = ''; Object.keys(S.values).forEach(k => { const o = document.createElement('div'); o.className = 'opt'; const l = document.createElement('span'); l.className = 'l'; const d = document.createElement('i'); d.className = 'dot'; d.style.background = COLORS[k]; l.append(d, document.createTextNode(k)); const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.id = 'val-' + k; inp.value = S.values[k]; inp.oninput = () => { S.values[k] = parseFloat(inp.value) || 0; save(); }; o.append(l, inp); pal.append(o); }); }
 $('bCal').onclick = () => { const real = parseFloat($('calN').value); if (!cur || !(real > 0)) { $('calNow').textContent = 'Aim at a stack first, so there is a reading to calibrate.'; return; } S.ratio = Math.min(0.15, Math.max(0.03, S.ratio * cur.exact / real)); save(); hist = []; if (still) runStill(); drawSettings(); };
 $('bCalReset').onclick = () => { S.ratio = RATIO0; save(); hist = []; if (still) runStill(); drawSettings(); };
+$('bKey').onclick = () => { const v = $('aiKey').value.trim(); $('aiKey').value = ''; if (!v) return; AI.key = v; AI.bad = false; AI.err = ''; AI.sess = null; try { localStorage.setItem('chipaim.key', v); } catch (e) {} drawSettings(); };
+$('bKeyDel').onclick = () => { AI.key = ''; AI.bad = false; AI.err = ''; AI.sess = null; try { localStorage.removeItem('chipaim.key'); } catch (e) {} drawSettings(); };
+$('oAi').onchange = e => { S.ai = e.target.checked; save(); AI.sess = null; };
 $('oTilt').onchange = e => { S.tilt = e.target.checked; save(); hist = []; };
+$('oM3').onchange = e => { S.m3 = e.target.checked; save(); hist = []; if (still) runStill(); };
 $('oFull').onchange = e => { S.full = e.target.checked; save(); hist = []; if (still) runStill(); };
 $('bSet').onclick = () => { drawSettings(); $('sheet').classList.add('open'); };
 $('bClose').onclick = () => $('sheet').classList.remove('open');
