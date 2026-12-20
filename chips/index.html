@@ -31,8 +31,8 @@
   .dot { display:inline-block; width:11px; height:11px; border-radius:50%; border:1px solid #0006; vertical-align:-1px; margin-right:3px; }
   .row .c { font-weight:700; min-width:44px; text-align:right; }
   .empty { padding:12px; color:var(--dim); font-size:14px; }
-  footer { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); }
-  footer button, footer label { flex:1; text-align:center; border:1px solid var(--line); background:#0c0f0d; color:var(--ink); border-radius:10px; padding:11px 6px; font:inherit; font-weight:600; }
+  footer { display:flex; gap:5px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); }
+  footer button, footer label { flex:1; text-align:center; border:1px solid var(--line); background:#0c0f0d; color:var(--ink); border-radius:10px; padding:11px 2px; font:inherit; font-size:13px; font-weight:600; white-space:nowrap; }
   footer button.on { background:var(--mid); color:#1a1300; border-color:var(--mid); }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:flex-end; }
   #sheet.open { display:flex; }
@@ -66,7 +66,9 @@
   <footer>
     <button id="bFreeze">Freeze</button>
     <label id="bPhoto">Photo<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+    <button id="bZoom" hidden>Zoom 1x</button>
     <button id="bTorch" hidden>Light</button>
+    <button id="bSave" hidden>Save</button>
     <button id="bSet">Settings</button>
   </footer>
 </div>
@@ -91,7 +93,7 @@
    pattern starts and stops, and count the lines. Neighbouring strips that
    agree become one stack (or one rack row). */
 const ChipEngine = (() => {
-  const SW = 8, PMIN = 4, PMAX = 48, ASPECT = 12.3;
+  const SW = 8, PMIN = 4, ASPECT = 12.3; let PMAX = 48;
 
   function box(src, n, r) {
     const ps = new Float64Array(n + 1);
@@ -216,7 +218,8 @@ const ChipEngine = (() => {
     return 'pink';
   }
 
-  function scan(img, orient, bothEnds) {
+  function scan(img, orient, bothEnds, pmax) {
+    PMAX = pmax || 48;
     const P = profiles(img, orient), cands = [];
     const V = P.L.map(l => valley(l, P.len)), WT = [1, 2, 3, 2, 1];
     for (let s = 0; s < P.ns; s++) {
@@ -273,13 +276,32 @@ const ChipEngine = (() => {
     return out;
   }
 
+  // Two passes: the full-size picture finds small, far-away chips; the half-size one finds big close-up chips.
+  function scan2(hi, lo, orient, bothEnds) {
+    const k = hi.width / lo.width;
+    const far = scan(hi, orient, bothEnds, 22);
+    const near = scan(lo, orient, bothEnds, 48).map(s => Object.assign(s, { u0: s.u0 * k, u1: s.u1 * k, a: s.a * k, b: s.b * k, p: s.p * k, lines: s.lines.map(t => t * k) }));
+    const all = far.concat(near).sort((x, y) => y.q * y.agree - x.q * x.agree), keep = [];
+    for (const s of all) {
+      const hit = keep.some(o => { const ou = Math.min(s.u1, o.u1) - Math.max(s.u0, o.u0), oa = Math.min(s.b, o.b) - Math.max(s.a, o.a);
+        return ou > 0.4 * Math.min(s.u1 - s.u0, o.u1 - o.u0) && oa > 0.4 * Math.min(s.b - s.a, o.b - o.a); });
+      if (!hit) keep.push(s);
+    }
+    return keep;
+  }
+  function analyze2(hi, lo, mode) {
+    if (mode !== 'rack') return { orient: 'v', stacks: scan2(hi, lo, 'v', false) };
+    const v = scan2(hi, lo, 'v', true), h = scan2(hi, lo, 'h', true);
+    const sc = l => l.reduce((t, s) => t + s.q * s.n, 0);
+    return sc(h) >= sc(v) ? { orient: 'h', stacks: h } : { orient: 'v', stacks: v };
+  }
   function analyze(img, mode) {
     if (mode !== 'rack') return { orient: 'v', stacks: scan(img, 'v') };
     const v = scan(img, 'v', true), h = scan(img, 'h', true);
     const sc = l => l.reduce((t, s) => t + s.q * s.n, 0);
     return sc(h) >= sc(v) ? { orient: 'h', stacks: h } : { orient: 'v', stacks: v };
   }
-  return { analyze, COLORS, colorName, _dbg: { scan } };
+  return { analyze, analyze2, COLORS, colorName, _dbg: { scan } };
 })();
 window.ChipEngine = ChipEngine;
 
@@ -287,6 +309,8 @@ window.ChipEngine = ChipEngine;
 const $ = id => document.getElementById(id);
 const view = $('view'), ctx = view.getContext('2d');
 const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+const work2 = document.createElement('canvas'), wctx2 = work2.getContext('2d', { willReadFrequently: true });
+const AN = 1400;
 const video = document.createElement('video'); video.playsInline = true; video.muted = true;
 const DEFAULTS = { bias: { stack: 0, rack: 0 }, lines: true, value: true,
   values: { purple: 0.25, blue: 1, yellow: 5, green: 25, black: 100, white: 0, red: 0, orange: 0, pink: 0 } };
@@ -302,9 +326,10 @@ function setMode(m) { mode = m; $('mStacks').classList.toggle('on', m === 'stack
 $('mStacks').onclick = () => setMode('stacks'); $('mRack').onclick = () => setMode('rack');
 
 function grab(src, sw, sh) {
-  scale = 800 / Math.max(sw, sh); work.width = Math.round(sw * scale); work.height = Math.round(sh * scale);
+  scale = Math.min(1, AN / Math.max(sw, sh)); work.width = Math.round(sw * scale); work.height = Math.round(sh * scale);
   wctx.drawImage(src, 0, 0, work.width, work.height);
-  return wctx.getImageData(0, 0, work.width, work.height);
+  work2.width = work.width >> 1; work2.height = work.height >> 1; wctx2.drawImage(work, 0, 0, work2.width, work2.height);
+  return [wctx.getImageData(0, 0, work.width, work.height), wctx2.getImageData(0, 0, work2.width, work2.height)];
 }
 const bias = () => S.bias[mode === 'rack' ? 'rack' : 'stack'];
 
@@ -330,7 +355,7 @@ function update(res) {
   shown = [];
   for (const t of tracks) { t.hit = false; if (t.hist.length < 3) continue;
     const cnt = {}; let m = 0, mc = 0; for (const v of t.hist) { cnt[v] = (cnt[v] || 0) + 1; if (cnt[v] > mc) { mc = cnt[v]; m = v; } }
-    shown.push(finish(Object.assign({}, t.last, { n: m }), mc / t.hist.length)); }
+    const f = finish(Object.assign({}, t.last, { n: m }), mc / t.hist.length); if (f.conf >= 45) shown.push(f); }
   shown.sort((a, b) => a.u0 - b.u0);
 }
 
@@ -385,7 +410,7 @@ function renderList() {
   });
 }
 
-let lastList = 0;
+let lastList = 0, lastHit = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
   if (still) return;
@@ -394,15 +419,16 @@ function loop(ts) {
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
   if (view.width !== vw || view.height !== vh) { view.width = vw; view.height = vh; }
   ctx.drawImage(video, 0, 0, vw, vh);
-  if (ts - lastRun > 110) { lastRun = ts; update(ChipEngine.analyze(grab(video, vw, vh), mode)); }
+  if (ts - lastRun > 110) { const g = grab(video, vw, vh); update(ChipEngine.analyze2(g[0], g[1], mode)); lastRun = performance.now(); if (shown.length) lastHit = lastRun; }
+  if (performance.now() - lastHit > 4000 && !$('msg').textContent) say('Nothing yet. Move closer or tap Zoom until you can see the lines between chips.'); else if (shown.length && $('msg').textContent) say('');
   drawOverlay();
   if (ts - lastList > 300) { lastList = ts; renderList(); }
 }
 
 function runStill() {
   view.width = still.w; view.height = still.h; ctx.drawImage(still.img, 0, 0, still.w, still.h);
-  const res = ChipEngine.analyze(grab(still.img, still.w, still.h), mode);
-  shown = res.stacks.map(s => finish(s, null)).sort((a, b) => a.u0 - b.u0);
+  const g = grab(still.img, still.w, still.h), res = ChipEngine.analyze2(g[0], g[1], mode);
+  shown = res.stacks.map(s => finish(s, null)).filter(s => s.conf >= 45).sort((a, b) => a.u0 - b.u0);
   drawOverlay(); renderList();
   say(shown.length ? '' : 'Nothing found in this photo. Get closer and shoot from the side so the chip lines show.');
 }
@@ -418,14 +444,23 @@ $('bFreeze').onclick = () => {
 let noCam = '';
 async function startCam() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
   video.srcObject = stream; await video.play(); live = true; say('');
   track = stream.getVideoTracks()[0];
+  lastHit = performance.now(); $('bSave').hidden = false;
+  try { const cap = track.getCapabilities ? track.getCapabilities() : {};
+    if (cap.zoom && cap.zoom.max > cap.zoom.min) { const lv = [1, 2, 3, 5].filter(z => z >= cap.zoom.min && z <= cap.zoom.max); if (lv[0] !== cap.zoom.min) lv.unshift(cap.zoom.min); let zi = 0;
+      if (lv.length > 1) { $('bZoom').hidden = false; $('bZoom').onclick = async () => { zi = (zi + 1) % lv.length; try { await track.applyConstraints({ advanced: [{ zoom: lv[zi] }] }); $('bZoom').textContent = 'Zoom ' + lv[zi] + 'x'; tracks = []; } catch (e) {} }; } } } catch (e) {}
   try { if (track.getCapabilities && track.getCapabilities().torch) { $('bTorch').hidden = false; let on = false;
     $('bTorch').onclick = async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('bTorch').classList.toggle('on', on); } catch (e) {} }; } } catch (e) {}
 }
 startCam().catch(() => { noCam = 'Live camera is not available on this page. Tap Photo to take a picture and count from that.'; say(noCam); $('bFreeze').textContent = 'Clear'; });
 requestAnimationFrame(loop);
+
+/* Save frame: the clean camera picture (no overlay) goes to the phone's downloads, to send for tuning */
+$('bSave').onclick = () => { const src = still ? still.img : video, w = still ? still.w : video.videoWidth, h = still ? still.h : video.videoHeight; if (!w) return;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h);
+  c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'chips-' + mode + '-' + Date.now() + '.jpg'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('Frame saved to Downloads.'); setTimeout(() => say(''), 1500); }, 'image/jpeg', 0.92); };
 
 /* settings sheet */
 function drawSettings() {
