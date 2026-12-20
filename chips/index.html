@@ -68,7 +68,7 @@
   <div class="opt"><span class="l" id="calNow"></span><button id="bCalReset">Reset</button></div>
   <h3>Camera angle</h3>
   <div class="opt"><span class="l">Use the phone's tilt sensor</span><input id="oTilt" type="checkbox"></div>
-  <div class="opt"><span class="l">Full-stack rule: a single stack measuring 18 to 21 counts as 20</span><input id="oFull" type="checkbox"></div>
+  <div class="opt"><span class="l">Full-stack rule: in a group of touching stacks, one measuring 18 to 21 counts as 20</span><input id="oFull" type="checkbox"></div>
   <div class="opt"><span class="l">3D table model: place the stack on the table plane using the tilt sensor</span><input id="oM3" type="checkbox"></div>
   <p class="help" id="tiltNow"></p>
   <h3>Claude second opinion</h3>
@@ -227,10 +227,10 @@ const AI_SYS = `You count poker chips for a house dealer from one small photo cr
 
 A measuring script has already looked at the stack. Its numbers come with the photo. The script measures the silhouette height against the chip width and the camera angle. It is good on one clean stack on dark felt, and it is fooled when two stacks touch, when something behind the stack has a similar colour, when the stack is very short, or when the camera angle was guessed. Treat its number as one witness, and decide from what you see.
 
-How to count: count the chip edges you can see on the side of the stack, then cross-check against the height (about 13 to 15 chips per chip-width of height when seen from the side, fewer as the camera looks down more). Counting edges on a tall stack usually comes out 2 to 3 low, because the lower chips compress.
+How to count, the way the dealer does it by eye: every chip has coloured spots on its edge. Pick the part of the side where the spots are sharpest and go up it chip by chip. Each spot, or each band of plain colour between two edges, is one chip. Where the spots are blurred or two neighbours show the same colour, trace where the chip edges must run from the edges you can see on either side, and keep the spacing even. Count the top chip too. Then cross-check against the height (about 13 to 15 chips per chip-width of height when seen from the side, fewer as the camera looks down more). Counting edges on a tall stack usually comes out 2 to 3 low, because the lower chips compress, so look hardest at the bottom third.
 
 Rules from the dealer. Use them to settle a close call, never to override what is plainly visible:
-- A full stack is 20 chips. A neat standing stack that counts between 16 and 21 is most likely a full 20.
+- A full stack is 20 chips. This only helps for a player's group of several tall stacks of the same height standing together: those are usually 20 each. A stack standing alone is a spot check of an unknown count: do not assume 20 and do not round toward 20, report what the spots and the height show. 17 clear chips is 17.
 - Dealers cut chips out in short piles of 5, and greens sometimes in piles of 4. Do not force a pile to 5: compare heights, a front pile can be taller than the ones behind.
 - Piles cut side by side are normally level. A chip lying flat across two piles proves the piles under it are the same height, and that chip is an extra chip to count.
 
@@ -353,7 +353,7 @@ function step(img) {
   if (raw && raw.N3 != null && raw.N3 > 0.4) { raw.Nflat = raw.N; raw.N = raw.N3; raw.is3 = true; }
   if (!raw || !(raw.N > 0.4) || raw.N > 80 || raw.nrows < 0.35 * Math.max(1, raw.Hs) || raw.tex < 11 || (raw.box[2] - raw.box[0]) * (raw.box[3] - raw.box[1]) > 0.4 * img.width * img.height) { /* not a stack: no chip colours, too smooth (felt, sleeve, rail), or far too big */ hist = []; cur = null; return; }
   hist.push(raw.N); if (hist.length > 8) hist.shift();
-  const med = hist.slice().sort((a, b) => a - b)[hist.length >> 1], full = S.full !== false && raw.cuts === 0 && med >= 18 && med <= 21.5, n = full ? 20 : Math.max(1, Math.round(med));
+  const med = hist.slice().sort((a, b) => a - b)[hist.length >> 1], full = S.full2 === true && raw.cuts > 0 && med >= 18 && med <= 21.5, n = full ? 20 : Math.max(1, Math.round(med));
   let sd = 0; hist.forEach(v => sd += (v - med) * (v - med)); sd = Math.sqrt(sd / hist.length);
   let conf = 62 + (still ? 0 : Math.max(-22, 18 - 22 * sd)) + (raw.qFrom === 'tilt' ? 8 : raw.qFrom === 'guess' ? -18 : 0) - (raw.touches ? 25 : 0) - (raw.cuts ? 12 : 0) - (raw.D < 28 ? 15 : 0) - (Math.abs(raw.Na - raw.Nh) > 0.25 * raw.Nh ? 12 : 0) - (raw.N < 5 ? 15 : 0) - (!still && hist.length < 4 ? 15 : 0);
   conf = Math.round(Math.min(92, Math.max(5, conf)));
@@ -417,7 +417,7 @@ setInterval(() => { if ((!AI.key || S.ai === false) && S.local !== true) return;
 
 function drawSettings() { $('oAi').checked = S.ai !== false; $('keyNow').textContent = AI.key ? (AI.bad ? 'Saved key was not accepted' : 'Key saved on this phone') : 'No key saved'; $('bKeyDel').hidden = !AI.key;
   $('aiUse').textContent = AI.calls ? AI.calls + ' Claude reads since this page opened, ' + AI.tin.toLocaleString() + ' tokens in and ' + AI.tout.toLocaleString() + ' out, about $' + ((AI.tin * AI_IN + AI.tout * AI_OUT) / 1e6).toFixed(4) + ' at list price' : 'No Claude reads yet since this page opened';
-  $('oLocal').checked = S.local === true; $('localNow').textContent = S.local === true ? LOCAL.msg : ''; $('oTilt').checked = S.tilt; $('oM3').checked = S.m3 !== false; $('oFull').checked = S.full !== false; $('calNow').textContent = 'Thickness ratio now ' + S.ratio.toFixed(4) + (Math.abs(S.ratio - RATIO0) < 1e-6 ? ' (default)' : ' (calibrated)');
+  $('oLocal').checked = S.local === true; $('localNow').textContent = S.local === true ? LOCAL.msg : ''; $('oTilt').checked = S.tilt; $('oM3').checked = S.m3 !== false; $('oFull').checked = S.full2 === true; $('calNow').textContent = 'Thickness ratio now ' + S.ratio.toFixed(4) + (Math.abs(S.ratio - RATIO0) < 1e-6 ? ' (default)' : ' (calibrated)');
   $('tiltNow').textContent = pitch == null ? 'No tilt reading from this device, so the angle comes from the shape of the stack top.' : 'Camera is looking ' + Math.round(pitch) + ' degrees below level right now. Turn this off if counts jump around when you tilt the phone.';
   const pal = $('pal'); pal.textContent = ''; Object.keys(S.values).forEach(k => { const o = document.createElement('div'); o.className = 'opt'; const l = document.createElement('span'); l.className = 'l'; const d = document.createElement('i'); d.className = 'dot'; d.style.background = COLORS[k]; l.append(d, document.createTextNode(k)); const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.id = 'val-' + k; inp.value = S.values[k]; inp.oninput = () => { S.values[k] = parseFloat(inp.value) || 0; save(); }; o.append(l, inp); pal.append(o); }); }
 $('bCal').onclick = () => { const real = parseFloat($('calN').value); if (!cur || !(real > 0)) { $('calNow').textContent = 'Aim at a stack first, so there is a reading to calibrate.'; return; } S.ratio = Math.min(0.15, Math.max(0.03, S.ratio * cur.exact / real)); save(); hist = []; if (still) runStill(); drawSettings(); };
@@ -428,7 +428,7 @@ $('oLocal').onchange = e => { S.local = e.target.checked; save(); FIND.boxes = n
 $('oAi').onchange = e => { S.ai = e.target.checked; save(); AI.sess = null; };
 $('oTilt').onchange = e => { S.tilt = e.target.checked; save(); hist = []; };
 $('oM3').onchange = e => { S.m3 = e.target.checked; save(); hist = []; if (still) runStill(); };
-$('oFull').onchange = e => { S.full = e.target.checked; save(); hist = []; if (still) runStill(); };
+$('oFull').onchange = e => { S.full2 = e.target.checked; save(); hist = []; if (still) runStill(); };
 $('bSet').onclick = () => { drawSettings(); $('sheet').classList.add('open'); };
 $('bClose').onclick = () => $('sheet').classList.remove('open');
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').classList.remove('open'); };
